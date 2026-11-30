@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class InventoryItem extends Model
 {
@@ -41,8 +42,28 @@ class InventoryItem extends Model
         });
     }
 
+    public function inboundOrders(): HasMany
+{
+    return $this->hasMany(InboundOrder::class, 'inventory_item_id');
+}
+
+public function outboundOrders(): HasMany
+{
+    return $this->hasMany(OutboundOrder::class, 'inventory_item_id');
+}
+
     public function brandMaster()
     {
         return $this->belongsTo(Brand::class, 'brand', 'name');
     }
+
+    public function assemblyComponents(): HasMany
+{
+    return $this->hasMany(InventoryAssembly::class, 'parent_item_id');
+}
+
+public function usedInAssemblies(): HasMany
+{
+    return $this->hasMany(InventoryAssembly::class, 'component_item_id');
+}
 }

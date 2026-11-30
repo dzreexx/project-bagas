@@ -31,9 +31,9 @@ class InboundOrder extends Model
     {
         return $this->belongsTo(InventoryItem::class);
     }
-
-    public function creator(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'created_by');
-    }
+    
+public function creator(): BelongsTo
+{
+    return $this->belongsTo(User::class, 'created_by');
+}
 }

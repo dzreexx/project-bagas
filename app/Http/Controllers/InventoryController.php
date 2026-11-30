@@ -421,7 +421,7 @@ public function show(InventoryItem $item)
 
         // Ambil riwayat Inbound & Outbound
         $inbounds = $item->inboundOrders()->with('creator')->latest('created_at')->get();
-        $outbounds = $item->outboundOrders()->with('creator')->latest('created_at')->get();
+$outbounds = $item->outboundOrders()->with('creator')->latest('created_at')->get();
 
         // Gabungkan ke dalam timeline riwayat In/Out
         $movements = collect();
