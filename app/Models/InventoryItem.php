@@ -66,4 +66,23 @@ public function usedInAssemblies(): HasMany
 {
     return $this->hasMany(InventoryAssembly::class, 'component_item_id');
 }
+public function stockMovements(): HasMany
+{
+    return $this->hasMany(StockMovement::class, 'inventory_item_id');
+}
+
+public function assemblyTransactions(): HasMany
+{
+    return $this->hasMany(AssemblyTransaction::class, 'product_item_id');
+}
+
+public function scrapTransactions(): HasMany
+{
+    return $this->hasMany(ScrapTransaction::class, 'inventory_item_id');
+}
+
+public function returnTransactions(): HasMany
+{
+    return $this->hasMany(ReturnTransaction::class, 'inventory_item_id');
+}
 }

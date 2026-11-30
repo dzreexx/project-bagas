@@ -128,83 +128,247 @@
 
             <!-- Data Barang / Stok -->
             <a href="{{ route('stok') }}"
-               @class([
-                   'group relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
-                   'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('stok*'),
-                   'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('stok*'),
-               ])>
-                <span @class([
-                    'w-1 rounded-full bg-indigo-200 transition-all duration-300 ease-out',
-                    'h-5 opacity-100' => request()->routeIs('stok*'),
-                    'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50 group-hover:bg-slate-400' => !request()->routeIs('stok*'),
-                ])></span>
-                <svg class="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
-                </svg>
-                <span class="transition-transform duration-200 group-hover:translate-x-0.5">Stok &amp; Inventaris</span>
-            </a>
+   @class([
+       'group relative flex items-center justify-between px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
+       'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('stok*'),
+       'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('stok*'),
+   ])>
+
+    <div class="flex items-center gap-3">
+        <span @class([
+            'w-1 rounded-full bg-indigo-200 transition-all duration-300',
+            'h-5 opacity-100' => request()->routeIs('stok*'),
+            'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50' => !request()->routeIs('stok*'),
+        ])></span>
+
+        <svg class="w-5 h-5 shrink-0" fill="none"
+             stroke="currentColor" stroke-width="2"
+             viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/>
+        </svg>
+
+        <span>Stok &amp; Inventaris</span>
+    </div>
+
+    <span data-sidebar-badge="inventory"
+          @class([
+              'min-w-5 h-5 px-1.5 rounded-full text-[10px] font-bold flex items-center justify-center',
+              'hidden' => ($sidebarBadges['inventory'] ?? 0) <= 0,
+              'bg-rose-500 text-white' => !request()->routeIs('stok*'),
+              'bg-white/20 text-white' => request()->routeIs('stok*'),
+          ])>
+        {{ ($sidebarBadges['inventory'] ?? 0) > 99 ? '99+' : ($sidebarBadges['inventory'] ?? 0) }}
+    </span>
+
+</a>
 
             <!-- Barang Masuk (Inbound) -->
             <a href="{{ route('barang-masuk') }}"
-               @class([
-                   'group relative flex items-center justify-between px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
-                   'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('barang-masuk*'),
-                   'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('barang-masuk*'),
-               ])>
-                <div class="flex items-center gap-3">
-                    <span @class([
-                        'w-1 rounded-full transition-all duration-300 ease-out',
-                        'h-5 opacity-100 bg-indigo-200' => request()->routeIs('barang-masuk*'),
-                        'h-0 opacity-0 bg-slate-400 group-hover:h-3 group-hover:opacity-50' => !request()->routeIs('barang-masuk*'),
-                    ])></span>
-                    <svg class="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-                    </svg>
-                    <span class="transition-transform duration-200 group-hover:translate-x-0.5">Barang Masuk</span>
-                </div>
-                <span @class([
-                    'px-2 py-0.5 text-xs font-semibold rounded-full transition',
-                    'bg-white/20 text-white' => request()->routeIs('barang-masuk*'),
-                    'bg-emerald-500/10 text-emerald-400' => !request()->routeIs('barang-masuk*'),
-                ])>12</span>
-            </a>
+   @class([
+       'group relative flex items-center justify-between px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
+       'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('barang-masuk*'),
+       'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('barang-masuk*'),
+   ])>
+
+    <div class="flex items-center gap-3">
+
+        <span @class([
+            'w-1 rounded-full transition-all duration-300',
+            'h-5 opacity-100 bg-indigo-200' => request()->routeIs('barang-masuk*'),
+            'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50' => !request()->routeIs('barang-masuk*'),
+        ])></span>
+
+        <svg class="w-5 h-5 shrink-0" fill="none"
+             stroke="currentColor" stroke-width="2"
+             viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M19 14l-7 7m0 0l-7-7m7 7V3"/>
+        </svg>
+
+        <span>Barang Masuk</span>
+
+    </div>
+
+    <span data-sidebar-badge="inbound"
+          @class([
+              'min-w-5 h-5 px-1.5 rounded-full text-[10px] font-bold flex items-center justify-center',
+              'hidden' => ($sidebarBadges['inbound'] ?? 0) <= 0,
+              'bg-rose-500 text-white' => !request()->routeIs('barang-masuk*'),
+              'bg-white/20 text-white' => request()->routeIs('barang-masuk*'),
+          ])>
+        {{ ($sidebarBadges['inbound'] ?? 0) > 99 ? '99+' : ($sidebarBadges['inbound'] ?? 0) }}
+    </span>
+
+</a>
 
             <!-- Barang Keluar (Outbound) -->
             <a href="{{ route('barang-keluar') }}"
-               @class([
-                   'group relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
-                   'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('barang-keluar*'),
-                   'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('barang-keluar*'),
-               ])>
-                <span @class([
-                    'w-1 rounded-full bg-indigo-200 transition-all duration-300 ease-out',
-                    'h-5 opacity-100' => request()->routeIs('barang-keluar*'),
-                    'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50 group-hover:bg-slate-400' => !request()->routeIs('barang-keluar*'),
-                ])></span>
-                <svg class="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" />
-                </svg>
-                <span class="transition-transform duration-200 group-hover:translate-x-0.5">Barang Keluar</span>
-            </a>
+   @class([
+       'group relative flex items-center justify-between px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
+       'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('barang-keluar*'),
+       'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('barang-keluar*'),
+   ])>
+
+    <div class="flex items-center gap-3">
+
+        <span @class([
+            'w-1 rounded-full bg-indigo-200',
+            'h-5 opacity-100' => request()->routeIs('barang-keluar*'),
+            'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50' => !request()->routeIs('barang-keluar*'),
+        ])></span>
+
+        <svg class="w-5 h-5 shrink-0" fill="none"
+             stroke="currentColor" stroke-width="2"
+             viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M5 10l7-7m0 0l7 7m-7-7v18"/>
+        </svg>
+
+        <span>Barang Keluar</span>
+
+    </div>
+
+    <span data-sidebar-badge="outbound"
+          @class([
+              'min-w-5 h-5 px-1.5 rounded-full text-[10px] font-bold flex items-center justify-center',
+              'hidden' => ($sidebarBadges['outbound'] ?? 0) <= 0,
+              'bg-rose-500 text-white' => !request()->routeIs('barang-keluar*'),
+              'bg-white/20 text-white' => request()->routeIs('barang-keluar*'),
+          ])>
+        {{ ($sidebarBadges['outbound'] ?? 0) > 99 ? '99+' : ($sidebarBadges['outbound'] ?? 0) }}
+    </span>
+
+</a>
 
             <!-- Pengiriman / Armada -->
             <a href="{{ route('pengiriman') }}"
-               @class([
-                   'group relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
-                   'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('pengiriman*'),
-                   'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('pengiriman*'),
-               ])>
-                <span @class([
-                    'w-1 rounded-full bg-indigo-200 transition-all duration-300 ease-out',
-                    'h-5 opacity-100' => request()->routeIs('pengiriman*'),
-                    'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50 group-hover:bg-slate-400' => !request()->routeIs('pengiriman*'),
-                ])></span>
-                <svg class="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-                </svg>
-                <span class="transition-transform duration-200 group-hover:translate-x-0.5">Pengiriman &amp; Armada</span>
-            </a>
+   @class([
+       'group relative flex items-center justify-between px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
+       'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('pengiriman*'),
+       'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('pengiriman*'),
+   ])>
+
+    <div class="flex items-center gap-3">
+
+        <span @class([
+            'w-1 rounded-full bg-indigo-200',
+            'h-5 opacity-100' => request()->routeIs('pengiriman*'),
+            'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50' => !request()->routeIs('pengiriman*'),
+        ])></span>
+
+        <svg class="w-5 h-5 shrink-0" fill="none"
+             stroke="currentColor" stroke-width="2"
+             viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>
+        </svg>
+
+        <span>Pengiriman &amp; Armada</span>
+
+    </div>
+
+    <span data-sidebar-badge="shipments"
+          @class([
+              'min-w-5 h-5 px-1.5 rounded-full text-[10px] font-bold flex items-center justify-center',
+              'hidden' => ($sidebarBadges['shipments'] ?? 0) <= 0,
+              'bg-rose-500 text-white' => !request()->routeIs('pengiriman*'),
+              'bg-white/20 text-white' => request()->routeIs('pengiriman*'),
+          ])>
+        {{ ($sidebarBadges['shipments'] ?? 0) > 99 ? '99+' : ($sidebarBadges['shipments'] ?? 0) }}
+    </span>
+
+</a>
         </div>
+
+        <!-- INVENTORY TRANSACTIONS -->
+
+<!-- <a href="{{ route('assembly.index') }}"
+   @class([
+       'group relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all',
+       'bg-indigo-600 text-white' => request()->routeIs('assembly.*'),
+       'text-slate-400 hover:text-white hover:bg-slate-800/70'
+           => !request()->routeIs('assembly.*')
+   ])>
+
+    <span>Assembly Log</span>
+</a> -->
+
+<a href="{{ route('scrap.index') }}"
+   @class([
+       'group relative flex items-center justify-between px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
+       'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('scrap.*'),
+       'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('scrap.*'),
+   ])>
+
+    <div class="flex items-center gap-3">
+
+        <span @class([
+            'w-1 rounded-full bg-indigo-200',
+            'h-5 opacity-100' => request()->routeIs('scrap.*'),
+            'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50' => !request()->routeIs('scrap.*'),
+        ])></span>
+
+        <svg class="w-5 h-5 shrink-0" fill="none"
+             stroke="currentColor" stroke-width="2"
+             viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/>
+        </svg>
+
+        <span>Scrap Management</span>
+
+    </div>
+
+    <span data-sidebar-badge="scrap"
+          @class([
+              'min-w-5 h-5 px-1.5 rounded-full text-[10px] font-bold flex items-center justify-center',
+              'hidden' => ($sidebarBadges['scrap'] ?? 0) <= 0,
+              'bg-rose-500 text-white' => !request()->routeIs('scrap.*'),
+              'bg-white/20 text-white' => request()->routeIs('scrap.*'),
+          ])>
+        {{ ($sidebarBadges['scrap'] ?? 0) > 99 ? '99+' : ($sidebarBadges['scrap'] ?? 0) }}
+    </span>
+
+</a>
+
+<a href="{{ route('returns.index') }}"
+   @class([
+       'group relative flex items-center justify-between px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
+       'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('returns.*'),
+       'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('returns.*'),
+   ])>
+
+    <div class="flex items-center gap-3">
+
+        <span @class([
+            'w-1 rounded-full bg-indigo-200',
+            'h-5 opacity-100' => request()->routeIs('returns.*'),
+            'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50' => !request()->routeIs('returns.*'),
+        ])></span>
+
+        <svg class="w-5 h-5 shrink-0" fill="none"
+             stroke="currentColor" stroke-width="2"
+             viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M4 7v5h5M20 17v-5h-5M5.6 16A7 7 0 0018 18M18.4 8A7 7 0 006 6"/>
+        </svg>
+
+        <span>Return Management</span>
+
+    </div>
+
+    <span data-sidebar-badge="returns"
+          @class([
+              'min-w-5 h-5 px-1.5 rounded-full text-[10px] font-bold flex items-center justify-center',
+              'hidden' => ($sidebarBadges['returns'] ?? 0) <= 0,
+              'bg-rose-500 text-white' => !request()->routeIs('returns.*'),
+              'bg-white/20 text-white' => request()->routeIs('returns.*'),
+          ])>
+        {{ ($sidebarBadges['returns'] ?? 0) > 99 ? '99+' : ($sidebarBadges['returns'] ?? 0) }}
+    </span>
+
+</a>
 
         <!-- Kategori ADMINISTRATOR ACCESS (Tetap bisa diklik kapan saja untuk tambah Brand) -->
         <div class="pt-4 mt-4 border-t border-slate-800">
@@ -330,15 +494,57 @@
 </aside>
 
 <script>
-    document.addEventListener('DOMContentLoaded', () => {
-        const activeIndicator = document.querySelector('nav a.bg-indigo-600 span.rounded-full');
-        if (activeIndicator) {
-            activeIndicator.style.height = '4px';
-            requestAnimationFrame(() => {
-                requestAnimationFrame(() => {
-                    activeIndicator.style.height = '20px';
-                });
+document.addEventListener('DOMContentLoaded', function () {
+
+    const badgeUrl = @json(route('sidebar.badges'));
+
+    async function refreshSidebarBadges() {
+        if (document.hidden) return;
+
+        try {
+            const response = await fetch(badgeUrl, {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                credentials: 'same-origin'
             });
+
+            if (!response.ok) return;
+
+            const counts = await response.json();
+
+            document.querySelectorAll('[data-sidebar-badge]').forEach(element => {
+
+                const key = element.dataset.sidebarBadge;
+                const count = Number(counts[key] || 0);
+
+                element.textContent = count > 99
+                    ? '99+'
+                    : count;
+
+                element.classList.toggle('hidden', count <= 0);
+
+            });
+
+        } catch (error) {
+            // Pertahankan angka terakhir jika koneksi gagal.
+        }
+    }
+
+    // Update pertama saat halaman dibuka.
+    refreshSidebarBadges();
+
+    // Update otomatis setiap 30 detik.
+    setInterval(refreshSidebarBadges, 30000);
+
+    // Update kembali saat pengguna membuka tab.
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) {
+            refreshSidebarBadges();
         }
     });
+
+});
 </script>

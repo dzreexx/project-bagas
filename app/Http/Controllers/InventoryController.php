@@ -3,8 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
+use App\Models\AssemblyTransaction;
 use App\Models\InventoryAssembly;
 use App\Models\InventoryItem;
+use App\Models\StockMovement;
+use App\Services\InventoryTransactionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -43,98 +46,66 @@ class InventoryController extends Controller
             $query->whereColumn('stock', '>', 'min_stock');
         }
 
-        $items = $query->latest('id')->paginate(10)->withQueryString();
+        $items = $query->latest('id')
+            ->paginate(10)
+            ->withQueryString();
 
         $allItems = InventoryItem::select('stock', 'min_stock')->get();
+
         $summary = [
             'aman' => $allItems->filter(fn ($i) => $i->stock > $i->min_stock)->count(),
             'menipis' => $allItems->filter(fn ($i) => $i->stock > 0 && $i->stock <= $i->min_stock)->count(),
             'habis' => $allItems->filter(fn ($i) => $i->stock <= 0)->count(),
         ];
 
-        return view('stok', compact('items', 'summary', 'search', 'category', 'status'));
+        return view('stok', compact(
+            'items',
+            'summary',
+            'search',
+            'category',
+            'status'
+        ));
     }
 
-    
-public function store(Request $request)
-{
-    // Jika brand tidak dikirim, gunakan brand aktif dari session.
-    if (!$request->filled('brand')) {
-        $activeBrand = session('active_brand');
+    /**
+     * Membuat SKU baru.
+     * Stok awal langsung dicatat ke stock_movements.
+     */
+    public function store(
+        Request $request,
+        InventoryTransactionService $service
+    ) {
+        if (!$request->filled('brand')) {
+            $activeBrand = session('active_brand');
 
-        if ($activeBrand && $activeBrand !== 'ALL') {
-            $request->merge(['brand' => $activeBrand]);
+            if ($activeBrand && $activeBrand !== 'ALL') {
+                $request->merge(['brand' => $activeBrand]);
+            }
         }
-    }
 
-    // Validasi seluruh data SKU.
-    $validated = $request->validate([
-        'sku_code' => [
-            'required',
-            'string',
-            'max:60',
-            'unique:inventory_items,sku_code'
-        ],
-        'name' => ['required', 'string', 'max:200'],
-        'brand' => [
-            'required',
-            'string',
-            'max:100',
-            'exists:brands,name'
-        ],
-        'category' => [
-            'required',
-            Rule::in([
-                'elektronik',
-                'kemasan',
-                'sparepart',
-                'bahan-baku'
-            ])
-        ],
-        'rack_location' => ['required', 'string', 'max:120'],
-        'batch_or_note' => ['nullable', 'string', 'max:120'],
-        'stock' => ['required', 'integer', 'min:0'],
-        'min_stock' => ['required', 'integer', 'min:0'],
-        'unit' => ['required', 'string', 'max:30'],
-    ]);
-
-    $skuCode = strtoupper(trim($validated['sku_code']));
-
-    // Simpan SKU beserta brand.
-    $item = InventoryItem::create([
-        'sku_code' => $skuCode,
-        'name' => $validated['name'],
-        'brand' => $validated['brand'],
-        'category' => $validated['category'],
-        'rack_location' => $validated['rack_location'],
-        'batch_or_note' => $validated['batch_or_note'] ?: null,
-        'stock' => $validated['stock'],
-        'min_stock' => $validated['min_stock'],
-        'unit' => $validated['unit'],
-    ]);
-
-    if (class_exists(ActivityLog::class)) {
-        ActivityLog::record(
-            title: "SKU baru ditambahkan: {$item->sku_code}",
-            description: "{$item->name} | Brand: {$item->brand} | {$item->stock} {$item->unit}",
-            type: 'success'
-        );
-    }
-
-    return back()->with(
-        'success',
-        "Barang SKU {$item->sku_code} berhasil ditambahkan."
-    );
-}
-
-
-    public function update(Request $request, InventoryItem $item)
-    {
         $validated = $request->validate([
-            'sku_code' => ['required', 'string', 'max:60', Rule::unique('inventory_items', 'sku_code')->ignore($item->id)],
+            'sku_code' => [
+                'required',
+                'string',
+                'max:60',
+                'unique:inventory_items,sku_code',
+            ],
             'name' => ['required', 'string', 'max:200'],
-            'brand' => ['nullable', 'string', 'max:100'],
-            'category' => ['required', Rule::in(['elektronik', 'kemasan', 'sparepart', 'bahan-baku'])],
+            'brand' => [
+                'required',
+                'string',
+                'max:100',
+                'exists:brands,name',
+            ],
+            'category' => [
+                'required',
+                Rule::in([
+                    'elektronik',
+                    'kemasan',
+                    'sparepart',
+                    'bahan-baku',
+                ]),
+            ],
             'rack_location' => ['required', 'string', 'max:120'],
             'batch_or_note' => ['nullable', 'string', 'max:120'],
             'stock' => ['required', 'integer', 'min:0'],
@@ -142,44 +113,188 @@ public function store(Request $request)
             'unit' => ['required', 'string', 'max:30'],
         ]);
 
-        $item->update([
-    'sku_code' => strtoupper(trim($validated['sku_code'])),
-    'name' => $validated['name'],
-    'brand' => $validated['brand'],
-    'category' => $validated['category'],
-    'rack_location' => $validated['rack_location'],
-    'batch_or_note' => $validated['batch_or_note'] ?: null,
-    'stock' => $validated['stock'],
-    'min_stock' => $validated['min_stock'],
-    'unit' => $validated['unit'],
-]);
+        $item = DB::transaction(function () use ($validated, $service) {
+            $item = InventoryItem::create([
+                'sku_code' => strtoupper(trim($validated['sku_code'])),
+                'name' => $validated['name'],
+                'brand' => $validated['brand'],
+                'category' => $validated['category'],
+                'rack_location' => $validated['rack_location'],
+                'batch_or_note' => $validated['batch_or_note'] ?: null,
+                'stock' => (int) $validated['stock'],
+                'min_stock' => (int) $validated['min_stock'],
+                'unit' => $validated['unit'],
+            ]);
 
-        if (class_exists(ActivityLog::class)) {
-            ActivityLog::record(
-                title: "SKU diperbarui: {$item->sku_code}",
-                description: "{$item->name} — Stok saat ini: {$item->stock} {$item->unit}",
-                type: 'info'
-            );
-        }
+            if ($item->stock > 0) {
+                $service->recordMovement(
+                    $item,
+                    'opening_balance',
+                    'IN',
+                    (int) $item->stock,
+                    0,
+                    (int) $item->stock,
+                    InventoryItem::class,
+                    $item->id,
+                    $item->sku_code,
+                    'Saldo awal ketika SKU dibuat'
+                );
+            }
 
-        return back()->with('success', "Data SKU {$item->sku_code} berhasil diperbarui.");
+            return $item;
+        });
+
+        ActivityLog::record(
+            title: "SKU baru ditambahkan: {$item->sku_code}",
+            description: "{$item->name} | Brand: {$item->brand} | {$item->stock} {$item->unit}",
+            type: 'success'
+        );
+
+        return back()->with(
+            'success',
+            "Barang SKU {$item->sku_code} berhasil ditambahkan."
+        );
     }
 
+    /**
+     * Memperbarui SKU.
+     * Perubahan saldo dicatat sebagai manual adjustment.
+     */
+    public function update(
+        Request $request,
+        InventoryItem $item,
+        InventoryTransactionService $service
+    ) {
+        $validated = $request->validate([
+            'sku_code' => [
+                'required',
+                'string',
+                'max:60',
+                Rule::unique('inventory_items', 'sku_code')->ignore($item->id),
+            ],
+            'name' => ['required', 'string', 'max:200'],
+            'brand' => ['nullable', 'string', 'max:100'],
+            'category' => [
+                'required',
+                Rule::in(['elektronik', 'kemasan', 'sparepart', 'bahan-baku']),
+            ],
+            'rack_location' => ['required', 'string', 'max:120'],
+            'batch_or_note' => ['nullable', 'string', 'max:120'],
+            'stock' => ['required', 'integer', 'min:0'],
+            'min_stock' => ['required', 'integer', 'min:0'],
+            'unit' => ['required', 'string', 'max:30'],
+        ]);
+
+        DB::transaction(function () use ($item, $validated, $service) {
+            $locked = InventoryItem::withoutGlobalScopes()
+                ->lockForUpdate()
+                ->findOrFail($item->id);
+
+            $before = (int) $locked->stock;
+            $after = (int) $validated['stock'];
+
+            $locked->update([
+                'sku_code' => strtoupper(trim($validated['sku_code'])),
+                'name' => $validated['name'],
+                'brand' => $validated['brand'],
+                'category' => $validated['category'],
+                'rack_location' => $validated['rack_location'],
+                'batch_or_note' => $validated['batch_or_note'] ?: null,
+                'stock' => $after,
+                'min_stock' => (int) $validated['min_stock'],
+                'unit' => $validated['unit'],
+            ]);
+
+            if ($before !== $after) {
+                $service->recordMovement(
+                    $locked,
+                    'manual_adjustment',
+                    $after > $before ? 'IN' : 'OUT',
+                    abs($after - $before),
+                    $before,
+                    $after,
+                    InventoryItem::class,
+                    $locked->id,
+                    $locked->sku_code,
+                    'Penyesuaian saldo melalui Edit SKU'
+                );
+            }
+        });
+
+        ActivityLog::record(
+            title: "SKU diperbarui: {$validated['sku_code']}",
+            description: "{$validated['name']} — Stok saat ini: {$validated['stock']} {$validated['unit']}",
+            type: 'info'
+        );
+
+        return back()->with(
+            'success',
+            "Data SKU {$validated['sku_code']} berhasil diperbarui."
+        );
+    }
+
+    /**
+     * SKU yang sudah mempunyai histori tidak boleh dihapus.
+     */
     public function destroy(InventoryItem $item)
     {
-        $code = $item->sku_code;
-        $name = $item->name;
-        $item->delete();
+        $itemId = $item->id;
 
-        if (class_exists(ActivityLog::class)) {
-            ActivityLog::record(
-                title: "SKU dihapus: {$code}",
-                description: $name,
-                type: 'warning'
-            );
+        $hasHistory =
+            DB::table('stock_movements')
+                ->where('inventory_item_id', $itemId)
+                ->exists()
+
+            || DB::table('inbound_orders')
+                ->where('inventory_item_id', $itemId)
+                ->exists()
+
+            || DB::table('outbound_orders')
+                ->where('inventory_item_id', $itemId)
+                ->exists()
+
+            || DB::table('inventory_assemblies')
+                ->where('parent_item_id', $itemId)
+                ->orWhere('component_item_id', $itemId)
+                ->exists()
+
+            || DB::table('assembly_transactions')
+                ->where('product_item_id', $itemId)
+                ->exists()
+
+            || DB::table('assembly_transaction_items')
+                ->where('component_item_id', $itemId)
+                ->exists()
+
+            || DB::table('scrap_transactions')
+                ->where('inventory_item_id', $itemId)
+                ->exists()
+
+            || DB::table('return_transactions')
+                ->where('inventory_item_id', $itemId)
+                ->exists();
+
+        if ($hasHistory) {
+            return back()->withErrors([
+                'item' => "SKU {$item->sku_code} memiliki histori transaksi dan tidak dapat dihapus.",
+            ]);
         }
 
-        return back()->with('success', "Barang SKU {$code} berhasil dihapus.");
+        $code = $item->sku_code;
+        $name = $item->name;
+
+        $item->delete();
+
+        ActivityLog::record(
+            title: "SKU dihapus: {$code}",
+            description: $name,
+            type: 'warning'
+        );
+
+        return back()->with(
+            'success',
+            "Barang SKU {$code} berhasil dihapus."
+        );
     }
 
     public function exportCsv(Request $request): StreamedResponse
@@ -205,7 +320,8 @@ public function store(Request $request)
         if ($status === 'habis') {
             $query->where('stock', '<=', 0);
         } elseif ($status === 'menipis') {
-            $query->where('stock', '>', 0)->whereColumn('stock', '<=', 'min_stock');
+            $query->where('stock', '>', 0)
+                ->whereColumn('stock', '<=', 'min_stock');
         } elseif ($status === 'aman') {
             $query->whereColumn('stock', '>', 'min_stock');
         }
@@ -215,7 +331,7 @@ public function store(Request $request)
 
         return response()->streamDownload(function () use ($rows) {
             $handle = fopen('php://output', 'w');
-            // UTF-8 BOM agar karakter dan pemisah terbaca rapi saat dibuka di Microsoft Excel
+
             fprintf($handle, chr(0xEF) . chr(0xBB) . chr(0xBF));
 
             fputcsv($handle, [
@@ -256,6 +372,7 @@ public function store(Request $request)
 
         return response()->streamDownload(function () {
             $handle = fopen('php://output', 'w');
+
             fprintf($handle, chr(0xEF) . chr(0xBB) . chr(0xBF));
 
             fputcsv($handle, [
@@ -269,7 +386,6 @@ public function store(Request $request)
                 'unit',
             ]);
 
-            // Contoh baris pengisian
             fputcsv($handle, [
                 'SKU-ELK-0012',
                 'Komponen Elektronik A2',
@@ -298,8 +414,14 @@ public function store(Request $request)
         ]);
     }
 
-    public function importCsv(Request $request)
-    {
+    /**
+     * Import CSV dengan pencatatan selisih stok ke ledger.
+     * Brand SKU lama dipertahankan karena template CSV tidak memiliki kolom brand.
+     */
+    public function importCsv(
+        Request $request,
+        InventoryTransactionService $service
+    ) {
         $request->validate([
             'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
         ], [
@@ -312,25 +434,48 @@ public function store(Request $request)
         $handle = fopen($path, 'r');
 
         if ($handle === false) {
-            return back()->withErrors(['csv_file' => 'File CSV tidak dapat dibaca.']);
+            return back()->withErrors([
+                'csv_file' => 'File CSV tidak dapat dibaca.',
+            ]);
         }
 
-        // Bersihkan UTF-8 BOM jika ada di baris pertama
         $firstLine = fgets($handle);
+
         if ($firstLine === false) {
             fclose($handle);
-            return back()->withErrors(['csv_file' => 'File CSV kosong.']);
+
+            return back()->withErrors([
+                'csv_file' => 'File CSV kosong.',
+            ]);
         }
 
         $cleanFirstLine = preg_replace('/^\xEF\xBB\xBF/', '', $firstLine);
-        $delimiter = substr_count($cleanFirstLine, ';') > substr_count($cleanFirstLine, ',') ? ';' : ',';
-        $headers = array_map(fn ($h) => strtolower(trim($h)), str_getcsv($cleanFirstLine, $delimiter));
 
-        $expectedHeaders = ['sku_code', 'name', 'category', 'rack_location', 'batch_or_note', 'stock', 'min_stock', 'unit'];
+        $delimiter = substr_count($cleanFirstLine, ';') >
+            substr_count($cleanFirstLine, ',') ? ';' : ',';
+
+        $headers = array_map(
+            fn ($h) => strtolower(trim($h)),
+            str_getcsv($cleanFirstLine, $delimiter)
+        );
+
+        $expectedHeaders = [
+            'sku_code',
+            'name',
+            'category',
+            'rack_location',
+            'batch_or_note',
+            'stock',
+            'min_stock',
+            'unit',
+        ];
+
         if ($headers !== $expectedHeaders) {
             fclose($handle);
+
             return back()->withErrors([
-                'csv_file' => 'Header CSV tidak sesuai template. Gunakan urutan: ' . implode(', ', $expectedHeaders),
+                'csv_file' => 'Header CSV tidak sesuai template. Gunakan urutan: ' .
+                    implode(', ', $expectedHeaders),
             ]);
         }
 
@@ -340,11 +485,13 @@ public function store(Request $request)
 
         while (($line = fgets($handle)) !== false) {
             $rowNumber++;
+
             if (trim($line) === '') {
                 continue;
             }
 
             $cells = str_getcsv($line, $delimiter);
+
             if (count($cells) < count($expectedHeaders)) {
                 $skippedErrors[] = "Baris {$rowNumber}: jumlah kolom kurang.";
                 continue;
@@ -364,7 +511,10 @@ public function store(Request $request)
             $validator = Validator::make($row, [
                 'sku_code' => ['required', 'string', 'max:60'],
                 'name' => ['required', 'string', 'max:200'],
-                'category' => ['required', Rule::in(['elektronik', 'kemasan', 'sparepart', 'bahan-baku'])],
+                'category' => [
+                    'required',
+                    Rule::in(['elektronik', 'kemasan', 'sparepart', 'bahan-baku']),
+                ],
                 'rack_location' => ['required', 'string', 'max:120'],
                 'batch_or_note' => ['nullable', 'string', 'max:120'],
                 'stock' => ['required', 'integer', 'min:0'],
@@ -373,29 +523,89 @@ public function store(Request $request)
             ]);
 
             if ($validator->fails()) {
-                $skippedErrors[] = "Baris {$rowNumber} ({$row['sku_code']}): " . implode(', ', $validator->errors()->all());
+                $skippedErrors[] = "Baris {$rowNumber} ({$row['sku_code']}): " .
+                    implode(', ', $validator->errors()->all());
                 continue;
             }
 
-            InventoryItem::updateOrCreate(
-                ['sku_code' => $row['sku_code']],
-                [
-                    'name' => $row['name'],
-                    'category' => $row['category'],
-                    'rack_location' => $row['rack_location'],
-                    'batch_or_note' => $row['batch_or_note'],
-                    'stock' => (int) $row['stock'],
-                    'min_stock' => (int) $row['min_stock'],
-                    'unit' => $row['unit'],
-                ]
-            );
+            try {
+                DB::transaction(function () use ($row, $service) {
+                    $existing = InventoryItem::withoutGlobalScopes()
+                        ->where('sku_code', $row['sku_code'])
+                        ->lockForUpdate()
+                        ->first();
 
-            $importedCount++;
+                    if ($existing) {
+                        $before = (int) $existing->stock;
+                        $after = (int) $row['stock'];
+
+                        $existing->update([
+                            'name' => $row['name'],
+                            'category' => $row['category'],
+                            'rack_location' => $row['rack_location'],
+                            'batch_or_note' => $row['batch_or_note'],
+                            'stock' => $after,
+                            'min_stock' => (int) $row['min_stock'],
+                            'unit' => $row['unit'],
+                        ]);
+
+                        if ($before !== $after) {
+                            $service->recordMovement(
+                                $existing,
+                                'csv_adjustment',
+                                $after > $before ? 'IN' : 'OUT',
+                                abs($after - $before),
+                                $before,
+                                $after,
+                                InventoryItem::class,
+                                $existing->id,
+                                $existing->sku_code,
+                                'Penyesuaian stok melalui import CSV'
+                            );
+                        }
+                    } else {
+                        $activeBrand = session('active_brand');
+
+                        $newItem = InventoryItem::create([
+                            'sku_code' => $row['sku_code'],
+                            'name' => $row['name'],
+                            'brand' => ($activeBrand && $activeBrand !== 'ALL')
+                                ? $activeBrand : null,
+                            'category' => $row['category'],
+                            'rack_location' => $row['rack_location'],
+                            'batch_or_note' => $row['batch_or_note'],
+                            'stock' => (int) $row['stock'],
+                            'min_stock' => (int) $row['min_stock'],
+                            'unit' => $row['unit'],
+                        ]);
+
+                        if ($newItem->stock > 0) {
+                            $service->recordMovement(
+                                $newItem,
+                                'opening_balance',
+                                'IN',
+                                (int) $newItem->stock,
+                                0,
+                                (int) $newItem->stock,
+                                InventoryItem::class,
+                                $newItem->id,
+                                $newItem->sku_code,
+                                'Saldo awal dari import CSV'
+                            );
+                        }
+                    }
+                });
+
+                $importedCount++;
+            } catch (\Throwable $e) {
+                $skippedErrors[] = "Baris {$rowNumber} ({$row['sku_code']}): " .
+                    $e->getMessage();
+            }
         }
 
         fclose($handle);
 
-        if ($importedCount > 0 && class_exists(ActivityLog::class)) {
+        if ($importedCount > 0) {
             ActivityLog::record(
                 title: "Import CSV stok inventaris ({$importedCount} SKU)",
                 description: "Diproses oleh " . (auth()->user()?->name ?? 'Sistem'),
@@ -406,24 +616,38 @@ public function store(Request $request)
         if (!empty($skippedErrors)) {
             return back()->with(
                 'success',
-                "Import selesai: {$importedCount} SKU berhasil diproses. Beberapa baris dilewati: " . implode(' | ', array_slice($skippedErrors, 0, 3))
+                "Import selesai: {$importedCount} SKU berhasil diproses. " .
+                    "Baris bermasalah: " .
+                    implode(' | ', array_slice($skippedErrors, 0, 5))
             );
         }
 
-        return back()->with('success', "Import CSV berhasil: {$importedCount} data SKU disimpan ke database.");
+        return back()->with(
+            'success',
+            "Import CSV berhasil: {$importedCount} data SKU diproses."
+        );
     }
-public function show(InventoryItem $item)
+
+    /**
+     * Detail SKU dan gabungan histori inbound, outbound, serta ledger transaksi baru.
+     */
+    public function show(InventoryItem $item)
     {
         $item->load([
             'assemblyComponents.componentItem',
             'usedInAssemblies.parentItem',
         ]);
 
-        // Ambil riwayat Inbound & Outbound
-        $inbounds = $item->inboundOrders()->with('creator')->latest('created_at')->get();
-$outbounds = $item->outboundOrders()->with('creator')->latest('created_at')->get();
+        $inbounds = $item->inboundOrders()
+            ->with('creator')
+            ->latest('created_at')
+            ->get();
 
-        // Gabungkan ke dalam timeline riwayat In/Out
+        $outbounds = $item->outboundOrders()
+            ->with('creator')
+            ->latest('created_at')
+            ->get();
+
         $movements = collect();
 
         foreach ($inbounds as $in) {
@@ -434,7 +658,8 @@ $outbounds = $item->outboundOrders()->with('creator')->latest('created_at')->get
                 'quantity' => $in->quantity,
                 'unit' => $in->unit,
                 'location' => $in->target_rack,
-                'status' => $in->status === 'selesai' ? 'Selesai' : 'Menunggu QC',
+                'status' => $in->status === 'selesai'
+                    ? 'Selesai' : 'Menunggu QC',
                 'is_applied' => (bool) $in->stock_applied,
                 'actor' => $in->creator?->name ?? 'Sistem',
                 'date' => $in->created_at,
@@ -460,37 +685,77 @@ $outbounds = $item->outboundOrders()->with('creator')->latest('created_at')->get
             ]);
         }
 
+        $stockMovements = StockMovement::with('creator')
+            ->where('inventory_item_id', $item->id)
+            ->whereNotIn('movement_type', ['inbound', 'outbound'])
+            ->latest('created_at')
+            ->get();
+
+        foreach ($stockMovements as $movement) {
+            $movements->push([
+                'type' => $movement->direction,
+                'reference' => $movement->reference_number
+                    ?? ('MOV-' . $movement->id),
+                'partner' => $movement->notes
+                    ?? ucfirst(str_replace('_', ' ', $movement->movement_type)),
+                'quantity' => $movement->quantity,
+                'unit' => $item->unit,
+                'location' => $item->rack_location,
+                'status' => 'Diposting',
+                'is_applied' => true,
+                'actor' => $movement->creator?->name ?? 'Sistem',
+                'date' => $movement->created_at,
+            ]);
+        }
+
         $movements = $movements->sortByDesc('date')->values();
 
-        // Data grafik 14 hari terakhir (In vs Out)
-        $days = collect(range(13, 0))->map(fn ($i) => now()->subDays($i)->format('Y-m-d'));
-        $chartLabels = $days->map(fn ($d) => \Carbon\Carbon::parse($d)->translatedFormat('d M'))->values();
+        $days = collect(range(13, 0))
+            ->map(fn ($i) => now()->subDays($i)->format('Y-m-d'));
 
-        $inboundByDay = $inbounds->groupBy(fn ($row) => $row->created_at->format('Y-m-d'))
+        $chartLabels = $days
+            ->map(fn ($d) => \Carbon\Carbon::parse($d)->translatedFormat('d M'))
+            ->values();
+
+        $inboundByDay = $inbounds
+            ->groupBy(fn ($row) => $row->created_at->format('Y-m-d'))
             ->map(fn ($grp) => $grp->sum('quantity'));
-        $outboundByDay = $outbounds->groupBy(fn ($row) => $row->created_at->format('Y-m-d'))
+
+        $outboundByDay = $outbounds
+            ->groupBy(fn ($row) => $row->created_at->format('Y-m-d'))
             ->map(fn ($grp) => $grp->sum('quantity'));
 
-        $chartInData = $days->map(fn ($d) => (int) ($inboundByDay[$d] ?? 0))->values();
-        $chartOutData = $days->map(fn ($d) => (int) ($outboundByDay[$d] ?? 0))->values();
+        $chartInData = $days
+            ->map(fn ($d) => (int) ($inboundByDay[$d] ?? 0))
+            ->values();
 
-        // Daftar SKU lain untuk pilihan komponen assembly
-        $availableComponents = InventoryItem::where('id', '!=', $item->id)
+        $chartOutData = $days
+            ->map(fn ($d) => (int) ($outboundByDay[$d] ?? 0))
+            ->values();
+
+        $availableComponents = InventoryItem::withoutGlobalScopes()
+            ->where('id', '!=', $item->id)
+            ->orderBy('brand')
             ->orderBy('name')
             ->get();
 
-        // Hitung estimasi HPP dari total komponen assembly (jika ada)
         $assemblyTotalHpp = $item->assemblyComponents->sum(function ($comp) {
-            return ($comp->componentItem?->hpp ?? 0) * $comp->quantity_required;
+            return ($comp->componentItem?->hpp ?? 0) *
+                $comp->quantity_required;
         });
 
-        // Hitung maksimal unit yang bisa dirakit berdasarkan stok komponen saat ini
         $maxBuildable = null;
+
         if ($item->assemblyComponents->isNotEmpty()) {
-            $maxBuildable = $item->assemblyComponents->map(function ($comp) {
-                $avail = $comp->componentItem?->stock ?? 0;
-                return $comp->quantity_required > 0 ? intdiv($avail, $comp->quantity_required) : 0;
-            })->min();
+            $maxBuildable = $item->assemblyComponents
+                ->map(function ($comp) {
+                    $available = $comp->componentItem?->stock ?? 0;
+
+                    return $comp->quantity_required > 0
+                        ? intdiv($available, $comp->quantity_required)
+                        : 0;
+                })
+                ->min();
         }
 
         return view('stok-detail', compact(
@@ -520,31 +785,43 @@ $outbounds = $item->outboundOrders()->with('creator')->latest('created_at')->get
             'selling_price' => $validated['selling_price'],
         ]);
 
-        if (class_exists(ActivityLog::class)) {
-            ActivityLog::record(
-                title: "Harga & HPP diperbarui: {$item->sku_code}",
-                description: "HPP: Rp " . number_format((float) $item->hpp, 0, ',', '.') . " | Jual: Rp " . number_format((float) $item->selling_price, 0, ',', '.'),
-                type: 'info'
-            );
-        }
+        ActivityLog::record(
+            title: "Harga & HPP diperbarui: {$item->sku_code}",
+            description: "HPP: Rp " .
+                number_format((float) $item->hpp, 0, ',', '.') .
+                " | Jual: Rp " .
+                number_format((float) $item->selling_price, 0, ',', '.'),
+            type: 'info'
+        );
 
-        return back()->with('success', 'HPP dan Harga Jual berhasil diperbarui.');
+        return back()->with(
+            'success',
+            'HPP dan Harga Jual berhasil diperbarui.'
+        );
     }
 
     public function storeAssembly(Request $request, InventoryItem $item)
     {
         $validated = $request->validate([
-            'component_item_id' => ['required', 'exists:inventory_items,id', Rule::notIn([$item->id])],
+            'component_item_id' => [
+                'required',
+                'exists:inventory_items,id',
+                Rule::notIn([$item->id]),
+            ],
             'quantity_required' => ['required', 'integer', 'min:1'],
             'notes' => ['nullable', 'string', 'max:150'],
         ], [
-            'component_item_id.not_in' => 'Barang tidak bisa dirakit dengan dirinya sendiri.',
+            'component_item_id.not_in' =>
+                'Barang tidak bisa dirakit dengan dirinya sendiri.',
         ]);
+
+        $component = InventoryItem::withoutGlobalScopes()
+            ->findOrFail($validated['component_item_id']);
 
         InventoryAssembly::updateOrCreate(
             [
                 'parent_item_id' => $item->id,
-                'component_item_id' => $validated['component_item_id'],
+                'component_item_id' => $component->id,
             ],
             [
                 'quantity_required' => $validated['quantity_required'],
@@ -552,80 +829,74 @@ $outbounds = $item->outboundOrders()->with('creator')->latest('created_at')->get
             ]
         );
 
-        $component = InventoryItem::find($validated['component_item_id']);
+        ActivityLog::record(
+            title: "Komponen assembly ditambahkan ke {$item->sku_code}",
+            description: "{$component->name} ({$validated['quantity_required']} {$component->unit} per 1 {$item->unit})",
+            type: 'info'
+        );
 
-        if (class_exists(ActivityLog::class)) {
-            ActivityLog::record(
-                title: "Komponen assembly ditambahkan ke {$item->sku_code}",
-                description: "{$component?->name} ({$validated['quantity_required']} {$component?->unit} per 1 {$item->unit})",
-                type: 'info'
-            );
-        }
-
-        return back()->with('success', 'Komponen assembly berhasil ditambahkan.');
+        return back()->with(
+            'success',
+            'Komponen assembly berhasil ditambahkan.'
+        );
     }
 
-    public function destroyAssembly(InventoryItem $item, InventoryAssembly $assembly)
-    {
-        abort_unless($assembly->parent_item_id === $item->id, 404);
+    public function destroyAssembly(
+        InventoryItem $item,
+        InventoryAssembly $assembly
+    ) {
+        abort_unless(
+            (int) $assembly->parent_item_id === (int) $item->id,
+            404
+        );
+
         $compName = $assembly->componentItem?->name ?? 'Komponen';
+
         $assembly->delete();
 
-        if (class_exists(ActivityLog::class)) {
-            ActivityLog::record(
-                title: "Komponen assembly dihapus dari {$item->sku_code}",
-                description: $compName,
-                type: 'warning'
-            );
-        }
+        ActivityLog::record(
+            title: "Komponen assembly dihapus dari {$item->sku_code}",
+            description: $compName,
+            type: 'warning'
+        );
 
-        return back()->with('success', 'Komponen assembly berhasil dihapus.');
+        return back()->with(
+            'success',
+            'Komponen assembly berhasil dihapus.'
+        );
     }
 
-    public function buildAssembly(Request $request, InventoryItem $item)
-    {
+    /**
+     * Tombol Rakit Sekarang menggunakan service transaksi yang sama.
+     */
+    public function buildAssembly(
+        Request $request,
+        InventoryItem $item,
+        InventoryTransactionService $service
+    ) {
         $validated = $request->validate([
-            'build_qty' => ['required', 'integer', 'min:1'],
+            'build_qty' => [
+                'required',
+                'integer',
+                'min:1',
+                'max:100000',
+            ],
         ]);
 
-        $buildQty = (int) $validated['build_qty'];
-
         try {
-            DB::transaction(function () use ($item, $buildQty) {
-                $parent = InventoryItem::lockForUpdate()->findOrFail($item->id);
-                $components = $parent->assemblyComponents()->with('componentItem')->get();
-
-                if ($components->isEmpty()) {
-                    throw new \RuntimeException('Belum ada komponen assembly yang terdaftar untuk SKU ini.');
-                }
-
-                foreach ($components as $comp) {
-                    $compItem = InventoryItem::lockForUpdate()->findOrFail($comp->component_item_id);
-                    $needed = $comp->quantity_required * $buildQty;
-                    if ($compItem->stock < $needed) {
-                        throw new \RuntimeException("Stok komponen {$compItem->sku_code} ({$compItem->name}) tidak mencukupi. Butuh {$needed} {$compItem->unit}, tersedia {$compItem->stock} {$compItem->unit}.");
-                    }
-                }
-
-                foreach ($components as $comp) {
-                    $compItem = InventoryItem::lockForUpdate()->findOrFail($comp->component_item_id);
-                    $compItem->decrement('stock', $comp->quantity_required * $buildQty);
-                }
-
-                $parent->increment('stock', $buildQty);
-
-                if (class_exists(ActivityLog::class)) {
-                    ActivityLog::record(
-                        title: "Assembly dirakit: +{$buildQty} {$parent->unit} {$parent->sku_code}",
-                        description: "{$parent->name} (stok komponen otomatis dikurangi)",
-                        type: 'success'
-                    );
-                }
-            });
+            $transaction = $service->assemble(
+                $item->id,
+                (int) $validated['build_qty']
+            );
         } catch (\RuntimeException $e) {
-            return back()->withErrors(['build_qty' => $e->getMessage()]);
+            return back()->withErrors([
+                'build_qty' => $e->getMessage(),
+            ]);
         }
 
-        return back()->with('success', "Berhasil merakit {$buildQty} {$item->unit} {$item->name}. Stok komponen telah disesuaikan.");
+        return back()->with(
+            'success',
+            "Assembly {$transaction->transaction_number} berhasil. Stok komponen dan produk jadi telah diperbarui."
+        );
     }
 }

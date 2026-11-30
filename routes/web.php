@@ -8,6 +8,10 @@ use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\WarehouseFlowController;
 use App\Http\Controllers\BrandController;
+use App\Http\Controllers\AssemblyController;
+use App\Http\Controllers\ScrapController;
+use App\Http\Controllers\ReturnController;
+use App\Http\Controllers\DashboardController;
 
 
 // Route Publik (Login & Lupa Kata Sandi)
@@ -35,7 +39,21 @@ Route::put('/brands/{brand}', [BrandController::class, 'update'])->name('brands.
 // Route Terproteksi (Wajib Login & Akun Aktif)
 Route::middleware(['auth', 'active.user'])->group(function () {
     Route::get('/', fn () => redirect()->route('dashboard'));
-    Route::get('/dashboard', fn () => view('dashboard'))->name('dashboard');
+
+    // Dynamic Sidebar Notification Badges
+Route::get('/sidebar-badges', function (
+    \App\Services\SidebarBadgeService $badgeService
+) {
+    return response()->json(
+        $badgeService->counts()
+    );
+})->name('sidebar.badges');
+
+    Route::get('/dashboard', [DashboardController::class, 'index'])
+    ->name('dashboard');
+
+Route::get('/dashboard/export', [DashboardController::class, 'export'])
+    ->name('dashboard.export');
 
     Route::get('/stok', [InventoryController::class, 'index'])->name('stok');
 Route::post('/stok', [InventoryController::class, 'store'])->name('stok.store');
@@ -94,4 +112,40 @@ Route::patch('/armada/{fleet}/status', [WarehouseFlowController::class, 'fleetUp
     })->name('notifications.read-all');
 
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+    // ASSEMBLY LOG
+Route::get('/assembly-log', [AssemblyController::class, 'index'])
+    ->name('assembly.index');
+
+Route::post('/assembly-log', [AssemblyController::class, 'store'])
+    ->name('assembly.store');
+
+// SCRAP MANAGEMENT
+Route::get('/scrap', [ScrapController::class, 'index'])
+    ->name('scrap.index');
+
+Route::post('/scrap', [ScrapController::class, 'store'])
+    ->name('scrap.store');
+
+Route::patch('/scrap/{scrap}/approve', [ScrapController::class, 'approve'])
+    ->name('scrap.approve');
+
+Route::patch('/scrap/{scrap}/reject', [ScrapController::class, 'reject'])
+    ->name('scrap.reject');
+
+// RETURN MANAGEMENT
+Route::get('/returns', [ReturnController::class, 'index'])
+    ->name('returns.index');
+
+Route::post('/returns', [ReturnController::class, 'store'])
+    ->name('returns.store');
+
+Route::patch('/returns/{return}/customer-review', [ReturnController::class, 'reviewCustomer'])
+    ->name('returns.customer-review');
+
+Route::patch('/returns/{return}/supplier-review', [ReturnController::class, 'reviewSupplier'])
+    ->name('returns.supplier-review');
+
+Route::patch('/returns/{return}/supplier-post', [ReturnController::class, 'postSupplier'])
+    ->name('returns.supplier-post');
 });

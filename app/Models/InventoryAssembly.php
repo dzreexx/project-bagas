@@ -22,12 +22,18 @@ class InventoryAssembly extends Model
     }
 
     public function parentItem(): BelongsTo
-    {
-        return $this->belongsTo(InventoryItem::class, 'parent_item_id');
-    }
+{
+    return $this->belongsTo(
+        InventoryItem::class,
+        'parent_item_id'
+    )->withoutGlobalScopes();
+}
 
-    public function componentItem(): BelongsTo
-    {
-        return $this->belongsTo(InventoryItem::class, 'component_item_id');
-    }
+public function componentItem(): BelongsTo
+{
+    return $this->belongsTo(
+        InventoryItem::class,
+        'component_item_id'
+    )->withoutGlobalScopes();
+}
 }
