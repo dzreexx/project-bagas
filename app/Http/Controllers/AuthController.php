@@ -8,6 +8,14 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 
+if (User::count() === 0) {
+    User::create([
+        'name' => 'ADMINISTRATOR',
+        'email' => 'admin@warehouse.local',
+        'password' => Hash::make('Admin12345!'),
+    ]);
+}
+
 class AuthController extends Controller
 {
     public function showLogin()
