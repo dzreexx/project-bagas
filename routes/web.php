@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\WarehouseFlowController;
+use App\Http\Controllers\BrandController;
+
 
 // Route Publik (Login & Lupa Kata Sandi)
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -14,18 +16,42 @@ Route::post('/login', [AuthController::class, 'login'])->name('login.attempt');
 Route::get('/lupa-kata-sandi', [AuthController::class, 'showForgotPassword'])->name('password.request');
 Route::post('/lupa-kata-sandi', [AuthController::class, 'sendResetLink'])->name('password.email');
 
+Route::post('/brand/switch', function () {
+    $validated = request()->validate([
+        'brand' => ['required', 'string', 'max:100'],
+    ]);
+
+    session(['active_brand' => $validated['brand']]);
+
+    return back()->with('success', 'Brand aktif berhasil diubah ke: ' . $validated['brand']);
+})->name('brand.switch');
+Route::get('/brands', [BrandController::class, 'index'])->name('brands.index');
+Route::post('/brands', [BrandController::class, 'store'])->name('brands.store');
+Route::get('/brands/{brand}', [BrandController::class, 'show'])->name('brands.show');
+Route::put('/brands/{brand}', [BrandController::class, 'update'])->name('brands.update');
+
+
+
 // Route Terproteksi (Wajib Login & Akun Aktif)
 Route::middleware(['auth', 'active.user'])->group(function () {
     Route::get('/', fn () => redirect()->route('dashboard'));
     Route::get('/dashboard', fn () => view('dashboard'))->name('dashboard');
 
     Route::get('/stok', [InventoryController::class, 'index'])->name('stok');
-    Route::post('/stok', [InventoryController::class, 'store'])->name('stok.store');
-    Route::put('/stok/{item}', [InventoryController::class, 'update'])->name('stok.update');
-    Route::delete('/stok/{item}', [InventoryController::class, 'destroy'])->name('stok.destroy');
-    Route::get('/stok/export-csv', [InventoryController::class, 'exportCsv'])->name('stok.export-csv');
-    Route::get('/stok/template-csv', [InventoryController::class, 'downloadTemplateCsv'])->name('stok.template-csv');
-    Route::post('/stok/import-csv', [InventoryController::class, 'importCsv'])->name('stok.import-csv');
+Route::post('/stok', [InventoryController::class, 'store'])->name('stok.store');
+Route::get('/stok/export-csv', [InventoryController::class, 'exportCsv'])->name('stok.export-csv');
+Route::get('/stok/template-csv', [InventoryController::class, 'downloadTemplateCsv'])->name('stok.template-csv');
+Route::post('/stok/import-csv', [InventoryController::class, 'importCsv'])->name('stok.import-csv');
+
+// Halaman Detail Barang SKU, Harga/HPP & Assembly
+Route::get('/stok/{item}', [InventoryController::class, 'show'])->name('stok.show');
+Route::patch('/stok/{item}/pricing', [InventoryController::class, 'updatePricing'])->name('stok.pricing');
+Route::post('/stok/{item}/assemblies', [InventoryController::class, 'storeAssembly'])->name('stok.assemblies.store');
+Route::delete('/stok/{item}/assemblies/{assembly}', [InventoryController::class, 'destroyAssembly'])->name('stok.assemblies.destroy');
+Route::post('/stok/{item}/assemblies/build', [InventoryController::class, 'buildAssembly'])->name('stok.assemblies.build');
+
+Route::put('/stok/{item}', [InventoryController::class, 'update'])->name('stok.update');
+Route::delete('/stok/{item}', [InventoryController::class, 'destroy'])->name('stok.destroy');
 
     // Barang Masuk (Inbound)
 Route::get('/barang-masuk', [WarehouseFlowController::class, 'inboundIndex'])->name('barang-masuk');

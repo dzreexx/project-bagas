@@ -4,6 +4,14 @@
 @section('page-title', 'Stok & Inventaris Gudang')
 
 @section('content')
+        @php
+        $activeBrand = session('active_brand');
+        $brandOptions = \Illuminate\Support\Facades\Schema::hasTable('brands')
+            ? \App\Models\Brand::where('status', 'Aktif')->orderBy('name')->get()
+            : collect();
+    @endphp
+
+
     <!-- Notifikasi Sukses -->
     @if (session('success'))
         <div class="mb-6 flex items-center gap-3 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-medium text-emerald-800">
@@ -29,7 +37,14 @@
     <!-- Header Aksi Halaman -->
     <div class="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-            <p class="text-sm text-slate-500">Kelola daftar SKU, pantau sisa stok per rak, dan deteksi barang yang perlu restock.</p>
+            <div class="flex flex-wrap items-center gap-2">
+                <p class="text-sm text-slate-500">Kelola daftar SKU, pantau sisa stok per rak, dan deteksi barang yang perlu restock.</p>
+                @if ($activeBrand && $activeBrand !== 'ALL')
+                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        🏷️ Filter Brand: {{ $activeBrand }}
+                    </span>
+                @endif
+            </div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <button
@@ -102,7 +117,7 @@
                     type="text"
                     name="search"
                     value="{{ $search }}"
-                    placeholder="Cari nama barang, kode SKU, atau lokasi rak..."
+                    placeholder="Cari nama barang, brand, kode SKU, atau lokasi rak..."
                     class="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-4 py-2 text-sm text-slate-800 placeholder-slate-400 focus:bg-white focus:border-indigo-500 focus:outline-none"
                 >
                 <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -157,6 +172,7 @@
                     <tr class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200">
                         <th class="py-3 px-6 font-semibold">Kode SKU</th>
                         <th class="py-3 px-6 font-semibold">Nama Barang</th>
+                        <th class="py-3 px-6 font-semibold">Brand</th>
                         <th class="py-3 px-6 font-semibold">Kategori</th>
                         <th class="py-3 px-6 font-semibold">Lokasi Rak</th>
                         <th class="py-3 px-6 font-semibold">Stok Saat Ini</th>
@@ -177,10 +193,21 @@
                         <tr class="hover:bg-slate-50/80 transition">
                             <td class="py-3.5 px-6 font-mono text-xs font-semibold text-slate-700">{{ $item->sku_code }}</td>
                             <td class="py-3.5 px-6">
-                                <div class="font-medium text-slate-900">{{ $item->name }}</div>
+                                <a href="{{ route('stok.show', $item) }}" class="font-medium text-slate-900 hover:text-indigo-600 transition">
+                                    {{ $item->name }}
+                                </a>
                                 <div class="text-xs text-slate-400">
                                     {{ $item->batch_or_note ?: "Min. stok: {$item->min_stock} {$item->unit}" }}
                                 </div>
+                            </td>
+                            <td class="py-3.5 px-6">
+                                @if ($item->brand)
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-100 text-xs font-semibold">
+                                        {{ $item->brand }}
+                                    </span>
+                                @else
+                                    <span class="text-xs text-slate-400 italic">Belum diatur</span>
+                                @endif
                             </td>
                             <td class="py-3.5 px-6 text-slate-600">{{ $item->category_label }}</td>
                             <td class="py-3.5 px-6 text-slate-600">{{ $item->rack_location }}</td>
@@ -203,27 +230,17 @@
                                 @endif
                             </td>
                             <td class="py-3.5 px-6 text-right whitespace-nowrap">
-                                <button
-                                    type="button"
-                                    data-item='@json($item)'
-                                    data-update-url="{{ route('stok.update', $item) }}"
-                                    class="edit-item-btn text-xs font-semibold text-indigo-600 hover:text-indigo-500 mr-3 cursor-pointer"
+                                <a
+                                    href="{{ route('stok.show', $item) }}"
+                                    class="inline-flex items-center px-3 py-1 rounded-lg bg-indigo-50 text-xs font-semibold text-indigo-600 hover:bg-indigo-100 transition"
                                 >
-                                    Edit
-                                </button>
-
-                                <form action="{{ route('stok.destroy', $item) }}" method="POST" class="inline" onsubmit="return confirm('Hapus SKU {{ $item->sku_code }} ({{ $item->name }})?');">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="text-xs font-semibold text-rose-600 hover:text-rose-500 cursor-pointer">
-                                        Hapus
-                                    </button>
-                                </form>
+                                    Detail
+                                </a>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="py-10 px-6 text-center text-sm text-slate-400">
+                            <td colspan="8" class="py-10 px-6 text-center text-sm text-slate-400">
                                 Belum ada data barang SKU yang cocok. Klik <strong>Tambah Barang SKU</strong> untuk menambahkan data baru.
                             </td>
                         </tr>
@@ -240,11 +257,14 @@
         @endif
     </div>
 
-    <!-- MODAL 1: TAMBAH / EDIT BARANG SKU -->
+    <!-- MODAL 1: TAMBAH BARANG SKU (AUTO-GENERATE KODE SKU & BATCH, TETAP EDITABLE + INFO BRAND) -->
     <div id="skuModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
         <div class="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
             <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                <h3 id="skuModalTitle" class="font-bold text-slate-900">Tambah Barang SKU</h3>
+                <div>
+                    <h3 class="font-bold text-slate-900">Tambah Barang SKU</h3>
+                    <p class="text-[11px] text-slate-500">Kode SKU &amp; Batch dibuat otomatis oleh sistem dan tetap bisa diedit manual.</p>
+                </div>
                 <button type="button" id="closeSkuModalBtn" class="text-slate-400 hover:text-slate-700 cursor-pointer">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -254,15 +274,12 @@
 
             <form id="skuForm" action="{{ route('stok.store') }}" method="POST" class="p-6 space-y-4">
                 @csrf
-                <input type="hidden" name="_method" id="skuFormMethod" value="POST">
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <label for="skuCodeInput" class="block text-xs font-semibold text-slate-700 mb-1">Kode SKU</label>
-                        <input id="skuCodeInput" name="sku_code" type="text" required placeholder="SKU-ELK-0099" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-mono focus:bg-white focus:border-indigo-500 focus:outline-none">
-                    </div>
-                    <div>
-                        <label for="categoryInput" class="block text-xs font-semibold text-slate-700 mb-1">Kategori</label>
+                        <div class="flex items-center justify-between mb-1">
+                            <label for="categoryInput" class="block text-xs font-semibold text-slate-700">Kategori</label>
+                        </div>
                         <select id="categoryInput" name="category" required class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:bg-white focus:border-indigo-500 focus:outline-none">
                             <option value="elektronik">Komponen Elektronik</option>
                             <option value="kemasan">Kemasan &amp; Karton</option>
@@ -270,12 +287,43 @@
                             <option value="bahan-baku">Bahan Baku</option>
                         </select>
                     </div>
-                </div>
 
-                <div>
-                    <label for="nameInput" class="block text-xs font-semibold text-slate-700 mb-1">Nama Barang</label>
-                    <input id="nameInput" name="name" type="text" required placeholder="Contoh: Sensor Barcode Handheld" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm focus:bg-white focus:border-indigo-500 focus:outline-none">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label for="skuCodeInput" class="block text-xs font-semibold text-slate-700">Kode SKU (Otomatis / Edit)</label>
+                            <button type="button" id="regenSkuBtn" class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-500 cursor-pointer">Generate Ulang</button>
+                        </div>
+                        <input id="skuCodeInput" name="sku_code" type="text" required class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-mono focus:bg-white focus:border-indigo-500 focus:outline-none">
+                    </div>
                 </div>
+<!-- Pilihan Brand (Terhubung ke Tabel Database `brands`) & Nama Barang -->
+<div class="grid grid-cols-1 sm:grid-cols-12 gap-4">
+    <div class="sm:col-span-5">
+        <div class="flex items-center justify-between mb-1">
+            <label for="brandInput" class="block text-xs font-semibold text-indigo-700">Pilih Brand</label>
+            <a href="{{ route('brands.index') }}" class="text-[11px] font-semibold text-indigo-600 hover:underline">+ Brand</a>
+        </div>
+        <select
+            id="brandInput"
+            name="brand"
+            required
+            class="w-full rounded-xl border border-indigo-200 bg-indigo-50/40 px-3 py-2 text-sm font-semibold text-slate-800 focus:bg-white focus:border-indigo-500 focus:outline-none"
+        >
+            <option value="" disabled {{ (!$activeBrand || $activeBrand === 'ALL') ? 'selected' : '' }}>-- Pilih Brand --</option>
+            @foreach ($brandOptions as $bOpt)
+                <option value="{{ $bOpt->name }}" @selected($activeBrand === $bOpt->name)>
+                    {{ $bOpt->name }} ({{ $bOpt->brand_code }})
+                </option>
+            @endforeach
+        </select>
+    </div>
+
+    <div class="sm:col-span-7">
+        <label for="nameInput" class="block text-xs font-semibold text-slate-700 mb-1">Nama Barang</label>
+        <input id="nameInput" name="name" type="text" required placeholder="Contoh: Sensor Barcode Handheld" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm focus:bg-white focus:border-indigo-500 focus:outline-none">
+    </div>
+</div>
+
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
@@ -283,8 +331,11 @@
                         <input id="rackInput" name="rack_location" type="text" required placeholder="Zona A - Rak 04" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm focus:bg-white focus:border-indigo-500 focus:outline-none">
                     </div>
                     <div>
-                        <label for="batchInput" class="block text-xs font-semibold text-slate-700 mb-1">Batch / Catatan</label>
-                        <input id="batchInput" name="batch_or_note" type="text" placeholder="Batch #B-2026-11" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm focus:bg-white focus:border-indigo-500 focus:outline-none">
+                        <div class="flex items-center justify-between mb-1">
+                            <label for="batchInput" class="block text-xs font-semibold text-slate-700">Batch / Catatan (Otomatis / Edit)</label>
+                            <button type="button" id="regenBatchBtn" class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-500 cursor-pointer">Generate Ulang</button>
+                        </div>
+                        <input id="batchInput" name="batch_or_note" type="text" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm focus:bg-white focus:border-indigo-500 focus:outline-none">
                     </div>
                 </div>
 
@@ -315,7 +366,7 @@
         </div>
     </div>
 
-    <!-- MODAL 2: EXPORT CSV & DOWNLOAD TEMPLATE + PANDUAN PENGISIAN -->
+    <!-- MODAL 2: EXPORT CSV, DOWNLOAD TEMPLATE & IMPORT CSV -->
     <div id="exportModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
         <div class="w-full max-w-xl rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
             <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
@@ -331,19 +382,18 @@
             </div>
 
             <div class="p-6 space-y-5 text-sm">
-                <!-- Info Cara Pengisian CSV -->
                 <div class="rounded-xl bg-indigo-50/70 border border-indigo-100 p-4 space-y-2">
                     <h4 class="text-xs font-bold uppercase tracking-wider text-indigo-800">Panduan Cara Pengisian File CSV</h4>
                     <ul class="text-xs text-slate-700 space-y-1.5 list-disc list-inside">
-                        <li><strong>Jangan mengubah nama header baris pertama:</strong> <code class="font-mono bg-white px-1 py-0.5 rounded border border-indigo-100">sku_code, name, category, rack_location, batch_or_note, stock, min_stock, unit</code>.</li>
+                        <li><strong>Jangan mengubah nama header baris pertama:</strong> <code class="font-mono bg-white px-1 py-0.5 rounded border border-indigo-100">sku_code, name, brand, category, rack_location, batch_or_note, stock, min_stock, unit</code>.</li>
                         <li><strong>sku_code:</strong> Kode unik barang (contoh: <code class="font-mono">SKU-ELK-0012</code>), tidak boleh duplikat.</li>
+                        <li><strong>brand:</strong> Nama brand barang (contoh: <code class="font-mono">Unilever</code>, <code class="font-mono">Wings</code>, <code class="font-mono">Mayora</code>).</li>
                         <li><strong>category:</strong> Gunakan salah satu kode: <code class="font-mono">elektronik</code>, <code class="font-mono">kemasan</code>, <code class="font-mono">sparepart</code>, atau <code class="font-mono">bahan-baku</code>.</li>
                         <li><strong>stock &amp; min_stock:</strong> Isi dengan angka bulat tanpa tanda koma/titik ribuan (contoh: <code class="font-mono">480</code> dan <code class="font-mono">50</code>).</li>
                         <li><strong>unit:</strong> Satuan barang, misalnya <code class="font-mono">Box</code>, <code class="font-mono">Palet</code>, <code class="font-mono">Unit</code>, atau <code class="font-mono">Roll</code>.</li>
                     </ul>
                 </div>
 
-                <!-- Tombol Download Template, Export Data & Import CSV -->
                 <div class="space-y-4 pt-1">
                     <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                         <a
@@ -367,7 +417,6 @@
                         </a>
                     </div>
 
-                    <!-- Form & Tombol Import Data CSV -->
                     <form action="{{ route('stok.import-csv') }}" method="POST" enctype="multipart/form-data" class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                         @csrf
                         <input
@@ -394,24 +443,37 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            // Modal Tambah / Edit SKU
             const skuModal = document.getElementById('skuModal');
-            const skuForm = document.getElementById('skuForm');
-            const skuFormMethod = document.getElementById('skuFormMethod');
-            const skuModalTitle = document.getElementById('skuModalTitle');
-
             const openCreateBtn = document.getElementById('openCreateModalBtn');
             const closeSkuBtn = document.getElementById('closeSkuModalBtn');
             const cancelSkuBtn = document.getElementById('cancelSkuModalBtn');
 
-            const skuCodeInput = document.getElementById('skuCodeInput');
             const categoryInput = document.getElementById('categoryInput');
-            const nameInput = document.getElementById('nameInput');
-            const rackInput = document.getElementById('rackInput');
+            const skuCodeInput = document.getElementById('skuCodeInput');
             const batchInput = document.getElementById('batchInput');
-            const stockInput = document.getElementById('stockInput');
-            const minStockInput = document.getElementById('minStockInput');
-            const unitInput = document.getElementById('unitInput');
+            const regenSkuBtn = document.getElementById('regenSkuBtn');
+            const regenBatchBtn = document.getElementById('regenBatchBtn');
+
+            const categoryPrefixMap = {
+                'elektronik': 'ELK',
+                'kemasan': 'KMS',
+                'sparepart': 'SPR',
+                'bahan-baku': 'BBK',
+            };
+
+            function generateSkuCode(category) {
+                const prefix = categoryPrefixMap[category] || 'SKU';
+                const randNum = Math.floor(1000 + Math.random() * 9000);
+                return `SKU-${prefix}-${randNum}`;
+            }
+
+            function generateBatchCode() {
+                const now = new Date();
+                const yy = String(now.getFullYear());
+                const mm = String(now.getMonth() + 1).padStart(2, '0');
+                const seq = String(Math.floor(10 + Math.random() * 89));
+                return `Batch #B-${yy}-${mm}-${seq}`;
+            }
 
             function showModal(el) {
                 el.classList.remove('hidden');
@@ -424,36 +486,27 @@
             }
 
             openCreateBtn?.addEventListener('click', () => {
-                skuModalTitle.textContent = 'Tambah Barang SKU';
-                skuForm.action = "{{ route('stok.store') }}";
-                skuFormMethod.value = 'POST';
-                skuCodeInput.value = '';
+                document.getElementById('nameInput').value = '';
+                document.getElementById('rackInput').value = '';
+                document.getElementById('stockInput').value = 0;
+                document.getElementById('minStockInput').value = 10;
+                document.getElementById('unitInput').value = 'Unit';
                 categoryInput.value = 'elektronik';
-                nameInput.value = '';
-                rackInput.value = '';
-                batchInput.value = '';
-                stockInput.value = 0;
-                minStockInput.value = 10;
-                unitInput.value = 'Unit';
+                skuCodeInput.value = generateSkuCode(categoryInput.value);
+                batchInput.value = generateBatchCode();
                 showModal(skuModal);
             });
 
-            document.querySelectorAll('.edit-item-btn').forEach((btn) => {
-                btn.addEventListener('click', () => {
-                    const item = JSON.parse(btn.dataset.item);
-                    skuModalTitle.textContent = `Edit Barang SKU — ${item.sku_code}`;
-                    skuForm.action = btn.dataset.updateUrl;
-                    skuFormMethod.value = 'PUT';
-                    skuCodeInput.value = item.sku_code;
-                    categoryInput.value = item.category;
-                    nameInput.value = item.name;
-                    rackInput.value = item.rack_location;
-                    batchInput.value = item.batch_or_note || '';
-                    stockInput.value = item.stock;
-                    minStockInput.value = item.min_stock;
-                    unitInput.value = item.unit;
-                    showModal(skuModal);
-                });
+            categoryInput?.addEventListener('change', () => {
+                skuCodeInput.value = generateSkuCode(categoryInput.value);
+            });
+
+            regenSkuBtn?.addEventListener('click', () => {
+                skuCodeInput.value = generateSkuCode(categoryInput.value);
+            });
+
+            regenBatchBtn?.addEventListener('click', () => {
+                batchInput.value = generateBatchCode();
             });
 
             closeSkuBtn?.addEventListener('click', () => hideModal(skuModal));

@@ -2,50 +2,47 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 
 class InventoryItem extends Model
 {
+    use HasFactory;
+
     protected $fillable = [
         'sku_code',
         'name',
+        'brand',
         'category',
         'rack_location',
         'batch_or_note',
         'stock',
         'min_stock',
         'unit',
+        'hpp',
+        'selling_price',
     ];
 
-    protected function casts(): array
+    protected static function booted(): void
     {
-        return [
-            'stock' => 'integer',
-            'min_stock' => 'integer',
-        ];
+        static::addGlobalScope('active_brand', function (Builder $builder) {
+            if (app()->runningInConsole()) {
+                return;
+            }
+
+            $activeBrand = session('active_brand');
+
+            // Filter otomatis hanya SKU yang sesuai dengan Brand yang dipilih di Sidebar
+            if ($activeBrand && $activeBrand !== 'ALL' && Schema::hasColumn('inventory_items', 'brand')) {
+                $builder->where('inventory_items.brand', $activeBrand);
+            }
+        });
     }
 
-    public function getStockStatusAttribute(): string
+    public function brandMaster()
     {
-        if ($this->stock <= 0) {
-            return 'habis';
-        }
-
-        if ($this->stock <=$this->min_stock) {
-            return 'menipis';
-        }
-
-        return 'aman';
-    }
-
-    public function getCategoryLabelAttribute(): string
-    {
-        return match ($this->category) {
-            'elektronik' => 'Komponen Elektronik',
-            'kemasan' => 'Kemasan & Karton',
-            'sparepart' => 'Sparepart Mesin',
-            'bahan-baku' => 'Bahan Baku',
-            default => ucfirst($this->category),
-        };
+        return $this->belongsTo(Brand::class, 'brand', 'name');
     }
 }

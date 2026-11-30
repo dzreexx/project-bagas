@@ -3,7 +3,6 @@
 
 <!-- Sidebar Utama -->
 <aside id="sidebar" class="fixed inset-y-0 left-0 z-30 w-64 bg-slate-900 text-slate-300 flex flex-col transition-transform duration-300 -translate-x-full lg:translate-x-0 lg:static lg:inset-0">
-    
     <!-- Brand / Logo Gudang -->
     <div class="flex items-center justify-between h-16 px-6 bg-slate-950/50 border-b border-slate-800">
         <a href="{{ route('dashboard') }}" class="flex items-center gap-3 text-white font-bold text-lg tracking-wide">
@@ -22,112 +21,223 @@
         </button>
     </div>
 
+    @php
+        // Ambil daftar Brand langsung dari tabel database `brands`
+        $availableBrands = [];
+        if (\Illuminate\Support\Facades\Schema::hasTable('brands')) {
+            $availableBrands = \App\Models\Brand::query()
+                ->where('status', 'Aktif')
+                ->orderBy('name')
+                ->pluck('name')
+                ->toArray();
+        }
+
+        $activeBrand = session('active_brand');
+
+        // Jika brand yang ada di session sudah dihapus dari tabel brands, reset pilihan kecuali 'ALL'
+        if ($activeBrand && $activeBrand !== 'ALL' && !empty($availableBrands) && !in_array($activeBrand, $availableBrands)) {
+            $activeBrand = null;
+        }
+    @endphp
+
+    <!-- Pemilih Brand (Terhubung ke Tabel Database `brands`) -->
+    <div class="px-4 pt-4 pb-3 border-b border-slate-800 bg-slate-950/30">
+        <form action="{{ route('brand.switch') }}" method="POST" id="brandSwitchForm">
+            @csrf
+            <div class="flex items-center justify-between mb-1.5 px-1">
+                <label for="sidebar_brand_select" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Pilih Brand Aktif
+                </label>
+                @if($activeBrand)
+                    <span class="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-400">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                        Aktif
+                    </span>
+                @else
+                    <span class="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-400">
+                        Wajib Pilih
+                    </span>
+                @endif
+            </div>
+
+            <div class="relative">
+                <select id="sidebar_brand_select"
+                        name="brand"
+                        onchange="document.getElementById('brandSwitchForm').submit()"
+                        class="w-full appearance-none pl-3 pr-8 py-2.5 rounded-xl text-xs font-semibold border transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500 {{ $activeBrand ? 'bg-slate-800/90 border-indigo-500/40 text-white' : 'bg-amber-500/10 border-amber-500/40 text-amber-300' }}">
+                    <option value="" disabled {{ !$activeBrand ? 'selected' : '' }} class="bg-slate-900 text-slate-400">
+                        -- Pilih Brand Dahulu --
+                    </option>
+                    <option value="ALL" {{ $activeBrand === 'ALL' ? 'selected' : '' }} class="bg-slate-900 text-white">
+                        🌐 Semua Brand (Global)
+                    </option>
+                    @foreach($availableBrands as $brandItem)
+                        <option value="{{ $brandItem }}" {{ $activeBrand === $brandItem ? 'selected' : '' }} class="bg-slate-900 text-white">
+                            🏷️ {{ $brandItem }}
+                        </option>
+                    @endforeach
+                </select>
+                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l4-4 4 4m0 6l-4 4-4-4" />
+                    </svg>
+                </div>
+            </div>
+
+            @if(empty($availableBrands))
+                <p class="text-[11px] text-indigo-300 mt-2 px-1 leading-relaxed">
+                    Belum ada data di tabel Brand. Tambahkan melalui menu <a href="{{ route('brands.index') }}" class="underline font-semibold text-white">Administrator Access &rarr; Brand</a>.
+                </p>
+            @elseif(!$activeBrand)
+                <p class="text-[11px] text-amber-400/90 mt-2 px-1 leading-relaxed">
+                    Pilih brand terlebih dahulu untuk menampilkan data SKU sesuai brand.
+                </p>
+            @endif
+        </form>
+    </div>
+
     <!-- Menu Navigasi -->
-    <nav class="relative flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">
-        <p class="px-3 text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Menu Utama</p>
+    <nav class="relative flex-1 px-4 py-5 space-y-1.5 overflow-y-auto">
+        <div class="flex items-center justify-between px-3 mb-2">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Menu Utama</p>
+            @if($activeBrand && $activeBrand !== 'ALL')
+                <span class="px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 text-[10px] font-semibold truncate max-w-[110px]">
+                    {{ $activeBrand }}
+                </span>
+            @endif
+        </div>
 
-        <!-- Dashboard -->
-        <a href="{{ route('dashboard') }}"
-           @class([
-               'group relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
-               'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('dashboard'),
-               'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('dashboard'),
-           ])>
-            <span @class([
-                'w-1 rounded-full bg-indigo-200 transition-all duration-300 ease-out',
-                'h-5 opacity-100' => request()->routeIs('dashboard'),
-                'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50 group-hover:bg-slate-400' => !request()->routeIs('dashboard'),
-            ])></span>
-            <svg class="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-            </svg>
-            <span class="transition-transform duration-200 group-hover:translate-x-0.5">Dashboard</span>
-        </a>
-
-        <!-- Data Barang / Stok -->
-        <a href="{{ route('stok') }}"
-           @class([
-               'group relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
-               'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('stok*'),
-               'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('stok*'),
-           ])>
-            <span @class([
-                'w-1 rounded-full bg-indigo-200 transition-all duration-300 ease-out',
-                'h-5 opacity-100' => request()->routeIs('stok*'),
-                'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50 group-hover:bg-slate-400' => !request()->routeIs('stok*'),
-            ])></span>
-            <svg class="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
-            </svg>
-            <span class="transition-transform duration-200 group-hover:translate-x-0.5">Stok &amp; Inventaris</span>
-        </a>
-
-        <!-- Barang Masuk (Inbound) -->
-        <a href="{{ route('barang-masuk') }}"
-           @class([
-               'group relative flex items-center justify-between px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
-               'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('barang-masuk*'),
-               'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('barang-masuk*'),
-           ])>
-            <div class="flex items-center gap-3">
+        <div class="{{ (!$activeBrand && !empty($availableBrands)) ? 'opacity-50 pointer-events-none select-none space-y-1.5' : 'space-y-1.5' }}">
+            <!-- Dashboard -->
+            <a href="{{ route('dashboard') }}"
+               @class([
+                   'group relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
+                   'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('dashboard'),
+                   'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('dashboard'),
+               ])>
                 <span @class([
-                    'w-1 rounded-full transition-all duration-300 ease-out',
-                    'h-5 opacity-100 bg-indigo-200' => request()->routeIs('barang-masuk*'),
-                    'h-0 opacity-0 bg-slate-400 group-hover:h-3 group-hover:opacity-50' => !request()->routeIs('barang-masuk*'),
+                    'w-1 rounded-full bg-indigo-200 transition-all duration-300 ease-out',
+                    'h-5 opacity-100' => request()->routeIs('dashboard'),
+                    'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50 group-hover:bg-slate-400' => !request()->routeIs('dashboard'),
                 ])></span>
                 <svg class="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
                 </svg>
-                <span class="transition-transform duration-200 group-hover:translate-x-0.5">Barang Masuk</span>
-            </div>
-            <span @class([
-                'px-2 py-0.5 text-xs font-semibold rounded-full transition',
-                'bg-white/20 text-white' => request()->routeIs('barang-masuk*'),
-                'bg-emerald-500/10 text-emerald-400' => !request()->routeIs('barang-masuk*'),
-            ])>12</span>
-        </a>
+                <span class="transition-transform duration-200 group-hover:translate-x-0.5">Dashboard</span>
+            </a>
 
-        <!-- Barang Keluar (Outbound) -->
-        <a href="{{ route('barang-keluar') }}"
-           @class([
-               'group relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
-               'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('barang-keluar*'),
-               'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('barang-keluar*'),
-           ])>
-            <span @class([
-                'w-1 rounded-full bg-indigo-200 transition-all duration-300 ease-out',
-                'h-5 opacity-100' => request()->routeIs('barang-keluar*'),
-                'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50 group-hover:bg-slate-400' => !request()->routeIs('barang-keluar*'),
-            ])></span>
-            <svg class="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" />
-            </svg>
-            <span class="transition-transform duration-200 group-hover:translate-x-0.5">Barang Keluar</span>
-        </a>
+            <!-- Data Barang / Stok -->
+            <a href="{{ route('stok') }}"
+               @class([
+                   'group relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
+                   'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('stok*'),
+                   'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('stok*'),
+               ])>
+                <span @class([
+                    'w-1 rounded-full bg-indigo-200 transition-all duration-300 ease-out',
+                    'h-5 opacity-100' => request()->routeIs('stok*'),
+                    'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50 group-hover:bg-slate-400' => !request()->routeIs('stok*'),
+                ])></span>
+                <svg class="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+                </svg>
+                <span class="transition-transform duration-200 group-hover:translate-x-0.5">Stok &amp; Inventaris</span>
+            </a>
 
-        <!-- Pengiriman / Armada -->
-        <a href="{{ route('pengiriman') }}"
-           @class([
-               'group relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
-               'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('pengiriman*'),
-               'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('pengiriman*'),
-           ])>
-            <span @class([
-                'w-1 rounded-full bg-indigo-200 transition-all duration-300 ease-out',
-                'h-5 opacity-100' => request()->routeIs('pengiriman*'),
-                'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50 group-hover:bg-slate-400' => !request()->routeIs('pengiriman*'),
-            ])></span>
-            <svg class="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-            </svg>
-            <span class="transition-transform duration-200 group-hover:translate-x-0.5">Pengiriman &amp; Armada</span>
-        </a>
+            <!-- Barang Masuk (Inbound) -->
+            <a href="{{ route('barang-masuk') }}"
+               @class([
+                   'group relative flex items-center justify-between px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
+                   'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('barang-masuk*'),
+                   'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('barang-masuk*'),
+               ])>
+                <div class="flex items-center gap-3">
+                    <span @class([
+                        'w-1 rounded-full transition-all duration-300 ease-out',
+                        'h-5 opacity-100 bg-indigo-200' => request()->routeIs('barang-masuk*'),
+                        'h-0 opacity-0 bg-slate-400 group-hover:h-3 group-hover:opacity-50' => !request()->routeIs('barang-masuk*'),
+                    ])></span>
+                    <svg class="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+                    </svg>
+                    <span class="transition-transform duration-200 group-hover:translate-x-0.5">Barang Masuk</span>
+                </div>
+                <span @class([
+                    'px-2 py-0.5 text-xs font-semibold rounded-full transition',
+                    'bg-white/20 text-white' => request()->routeIs('barang-masuk*'),
+                    'bg-emerald-500/10 text-emerald-400' => !request()->routeIs('barang-masuk*'),
+                ])>12</span>
+            </a>
+
+            <!-- Barang Keluar (Outbound) -->
+            <a href="{{ route('barang-keluar') }}"
+               @class([
+                   'group relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
+                   'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('barang-keluar*'),
+                   'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('barang-keluar*'),
+               ])>
+                <span @class([
+                    'w-1 rounded-full bg-indigo-200 transition-all duration-300 ease-out',
+                    'h-5 opacity-100' => request()->routeIs('barang-keluar*'),
+                    'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50 group-hover:bg-slate-400' => !request()->routeIs('barang-keluar*'),
+                ])></span>
+                <svg class="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" />
+                </svg>
+                <span class="transition-transform duration-200 group-hover:translate-x-0.5">Barang Keluar</span>
+            </a>
+
+            <!-- Pengiriman / Armada -->
+            <a href="{{ route('pengiriman') }}"
+               @class([
+                   'group relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
+                   'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('pengiriman*'),
+                   'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('pengiriman*'),
+               ])>
+                <span @class([
+                    'w-1 rounded-full bg-indigo-200 transition-all duration-300 ease-out',
+                    'h-5 opacity-100' => request()->routeIs('pengiriman*'),
+                    'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50 group-hover:bg-slate-400' => !request()->routeIs('pengiriman*'),
+                ])></span>
+                <svg class="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                </svg>
+                <span class="transition-transform duration-200 group-hover:translate-x-0.5">Pengiriman &amp; Armada</span>
+            </a>
+        </div>
+
+        <!-- Kategori ADMINISTRATOR ACCESS (Tetap bisa diklik kapan saja untuk tambah Brand) -->
+        <div class="pt-4 mt-4 border-t border-slate-800">
+            <p class="px-3 text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Administrator Access</p>
+            <!-- Menu Brand -->
+            <a href="{{ route('brands.index') }}"
+               @class([
+                   'group relative flex items-center justify-between px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
+                   'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('brands*'),
+                   'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('brands*'),
+               ])>
+                <div class="flex items-center gap-3">
+                    <span @class([
+                        'w-1 rounded-full bg-indigo-200 transition-all duration-300 ease-out',
+                        'h-5 opacity-100' => request()->routeIs('brands*'),
+                        'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50 group-hover:bg-slate-400' => !request()->routeIs('brands*'),
+                    ])></span>
+                    <svg class="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+                    </svg>
+                    <span class="transition-transform duration-200 group-hover:translate-x-0.5">Brand</span>
+                </div>
+                <span @class([
+                    'px-2 py-0.5 text-[10px] font-semibold rounded-full transition',
+                    'bg-white/20 text-white' => request()->routeIs('brands*'),
+                    'bg-indigo-500/15 text-indigo-300' => !request()->routeIs('brands*'),
+                ])>{{ count($availableBrands) }}</span>
+            </a>
+        </div>
 
         <!-- Kategori IT ACCESS -->
         <div class="pt-4 mt-4 border-t border-slate-800">
             <p class="px-3 text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">IT Access</p>
-
-            <!-- User Administration -->
             <a href="{{ route('user-administration') }}"
                @class([
                    'group relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
@@ -148,8 +258,6 @@
 
         <div class="pt-4 mt-4 border-t border-slate-800">
             <p class="px-3 text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Administrasi</p>
-            
-            <!-- Laporan Gudang -->
             <a href="{{ route('laporan') }}"
                @class([
                    'group relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
@@ -167,7 +275,6 @@
                 <span class="transition-transform duration-200 group-hover:translate-x-0.5">Laporan Gudang</span>
             </a>
 
-            <!-- Pengaturan -->
             <a href="{{ route('pengaturan') }}"
                @class([
                    'group relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
@@ -201,7 +308,6 @@
     @endphp
     <div class="p-4 border-t border-slate-800 bg-slate-950/30">
         <div class="flex items-center justify-between gap-2">
-            <!-- Klik profil mengarah ke halaman Pengaturan -->
             <a href="{{ route('pengaturan') }}" title="Pengaturan Profil" class="flex items-center gap-3 flex-1 min-w-0 rounded-xl p-1 -m-1 hover:bg-slate-800/60 transition">
                 <div class="w-9 h-9 rounded-full bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400 font-bold text-sm shrink-0">
                     {{ $userInitials }}
@@ -211,8 +317,6 @@
                     <p class="text-xs text-slate-400 truncate">{{ $userRole }}</p>
                 </div>
             </a>
-
-            <!-- Form Logout Aktif -->
             <form action="{{ route('logout') }}" method="POST" class="shrink-0">
                 @csrf
                 <button type="submit" title="Keluar" class="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer">
