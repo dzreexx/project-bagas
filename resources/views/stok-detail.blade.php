@@ -49,6 +49,15 @@ $brandName = $item->brand ?: 'Tanpa Brand';
                 <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold">
                     🏷️ {{ $brandName }}
                 </span>
+                @if($item->warehouse)
+    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round"
+                d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/>
+        </svg>
+        {{ $item->warehouse->warehouse_code }}
+    </span>
+@endif
                 <h2 class="text-xl font-bold text-slate-900">{{ $item->name }}</h2>
                 @if ($st === 'habis')
                     <span class="px-2.5 py-1 rounded-full text-xs font-medium bg-rose-50 text-rose-700">Stok Habis</span>
@@ -60,6 +69,14 @@ $brandName = $item->brand ?: 'Tanpa Brand';
             </div>
             <p class="text-xs text-slate-500 mt-1.5">
                 Brand: <strong class="text-indigo-600">{{ $brandName }}</strong> &bull;
+                &bull;
+Warehouse:
+<strong class="text-emerald-700">
+    {{ $item->warehouse?->name ?? 'Belum ditentukan' }}
+</strong>
+@if($item->warehouse?->city)
+    ({{ $item->warehouse->city }})
+@endif
                 Kategori: <strong>{{ $item->category_label }}</strong> &bull;
                 Lokasi Rak: <strong>{{ $item->rack_location }}</strong>
                 @if ($item->batch_or_note)
@@ -115,6 +132,294 @@ $brandName = $item->brand ?: 'Tanpa Brand';
                 </div>
             </div>
         </div>
+
+
+<!-- DISTRIBUSI STOK PER WAREHOUSE -->
+<div class="col-span-full w-full min-w-0 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
+
+    @php
+        $totalWarehouseStock = $warehouseStocks->sum('stock');
+        $totalWarehouseCount = $warehouseStocks->count();
+    @endphp
+
+    <!-- HEADER -->
+    <div class="px-6 py-5 border-b border-slate-200">
+
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+
+            <div>
+                <div class="flex items-center gap-2">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/>
+                        </svg>
+                    </div>
+
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">
+                            Distribusi Stok Warehouse
+                        </h3>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            Lokasi penyimpanan dan ketersediaan stok produk.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SUMMARY -->
+            <div class="grid grid-cols-2 gap-3 lg:flex lg:items-center">
+
+                <div class="rounded-xl bg-indigo-50 border border-indigo-100 px-4 py-2.5 min-w-[130px]">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-indigo-500">
+                        Total Warehouse
+                    </p>
+                    <p class="text-xl font-bold text-indigo-700 mt-0.5">
+                        {{ number_format($totalWarehouseCount) }}
+                        <span class="text-xs font-medium">Lokasi</span>
+                    </p>
+                </div>
+
+                <div class="rounded-xl bg-emerald-50 border border-emerald-100 px-4 py-2.5 min-w-[130px]">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-600">
+                        Total Stok
+                    </p>
+                    <p class="text-xl font-bold text-emerald-700 mt-0.5">
+                        {{ number_format($totalWarehouseStock) }}
+                        <span class="text-xs font-medium">{{ $item->unit }}</span>
+                    </p>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+
+<!-- ACTION TOOLBAR -->
+<div class="px-6 py-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+
+    <p class="text-xs text-slate-500">
+        Sesuaikan saldo fisik produk pada warehouse tertentu.
+    </p>
+
+    <button
+        type="button"
+        onclick="openWarehouseAdjustModal()"
+        class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-500 transition shadow-sm">
+
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round"
+                d="M12 5v14m-7-7h14"/>
+        </svg>
+
+        Adjust Stock
+    </button>
+
+</div>
+
+
+    <!-- TABLE -->
+    <div class="overflow-x-auto">
+
+        <table class="w-full min-w-[850px] text-left">
+
+            <thead>
+                <tr class="bg-slate-50 border-b border-slate-200">
+
+                    <th class="px-6 py-4 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Warehouse
+                    </th>
+
+                    <th class="px-6 py-4 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Lokasi Penyimpanan
+                    </th>
+
+                    <th class="px-6 py-4 text-[11px] font-bold uppercase tracking-wider text-slate-500 text-right">
+                        Stok Tersedia
+                    </th>
+
+                    <th class="px-6 py-4 text-[11px] font-bold uppercase tracking-wider text-slate-500 text-right">
+                        Minimum Stok
+                    </th>
+
+                    <th class="px-6 py-4 text-[11px] font-bold uppercase tracking-wider text-slate-500 text-center">
+                        Status
+                    </th>
+
+                </tr>
+            </thead>
+
+            <tbody class="divide-y divide-slate-100">
+
+                @forelse($warehouseStocks as $warehouseStock)
+
+                    @php
+                        $percentage = $totalWarehouseStock > 0
+                            ? ($warehouseStock->stock / $totalWarehouseStock) * 100
+                            : 0;
+                    @endphp
+
+                    <tr class="hover:bg-slate-50/80 transition-colors">
+
+                        <!-- WAREHOUSE -->
+                        <td class="px-6 py-5">
+
+                            <div class="flex items-center gap-3">
+
+                                <div class="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-600 shrink-0">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round"
+                                            d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/>
+                                    </svg>
+                                </div>
+
+                                <div class="min-w-0">
+                                    <p class="text-sm font-bold text-slate-800">
+                                        {{ $warehouseStock->warehouse?->name ?? 'Warehouse tidak ditemukan' }}
+                                    </p>
+
+                                    <p class="text-xs text-indigo-600 font-mono mt-1">
+                                        {{ $warehouseStock->warehouse?->warehouse_code ?? '-' }}
+                                    </p>
+                                </div>
+
+                            </div>
+
+                        </td>
+
+                        <!-- LOKASI -->
+                        <td class="px-6 py-5">
+
+                            <p class="text-sm font-medium text-slate-700">
+                                {{ $warehouseStock->rack_location ?: '-' }}
+                            </p>
+
+                            <p class="text-xs text-slate-400 mt-1">
+                                {{ $warehouseStock->warehouse?->city ?? '-' }}
+                            </p>
+
+                        </td>
+
+                        <!-- STOK -->
+                        <td class="px-6 py-5 text-right">
+
+                            <p class="text-lg font-bold text-slate-900 tabular-nums">
+                                {{ number_format($warehouseStock->stock) }}
+                            </p>
+
+                            <p class="text-[11px] text-slate-400">
+                                {{ $item->unit }}
+                            </p>
+
+                            <div class="w-28 h-1.5 bg-slate-100 rounded-full overflow-hidden ml-auto mt-2">
+                                <div
+                                    class="h-full rounded-full bg-indigo-500"
+                                    style="width: {{ min(100, $percentage) }}%">
+                                </div>
+                            </div>
+
+                        </td>
+
+                        <!-- MINIMUM STOK -->
+                        <td class="px-6 py-5 text-right">
+                            <p class="text-sm font-semibold text-slate-700 tabular-nums">
+                                {{ number_format($warehouseStock->min_stock) }}
+                            </p>
+
+                            <p class="text-[11px] text-slate-400">
+                                {{ $item->unit }}
+                            </p>
+                        </td>
+
+                        <!-- STATUS -->
+                        <td class="px-6 py-5 text-center">
+
+                            @if($warehouseStock->stock_status === 'habis')
+
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-50 text-rose-700 text-xs font-semibold">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                                    Habis
+                                </span>
+
+                            @elseif($warehouseStock->stock_status === 'menipis')
+
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 text-xs font-semibold">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                    Menipis
+                                </span>
+
+                            @else
+
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                    Aman
+                                </span>
+
+                            @endif
+
+                        </td>
+
+                    </tr>
+
+                @empty
+
+                    <tr>
+                        <td colspan="5" class="px-6 py-14 text-center">
+
+                            <div class="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto mb-3">
+                                <svg class="w-7 h-7 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/>
+                                </svg>
+                            </div>
+
+                            <p class="text-sm font-semibold text-slate-700">
+                                Belum Ada Distribusi Stok
+                            </p>
+
+                            <p class="text-xs text-slate-400 mt-1">
+                                Produk ini belum memiliki saldo yang tercatat pada warehouse.
+                            </p>
+
+                        </td>
+                    </tr>
+
+                @endforelse
+
+            </tbody>
+
+            @if($warehouseStocks->isNotEmpty())
+                <tfoot>
+                    <tr class="bg-slate-50 border-t border-slate-200">
+                        <td colspan="2" class="px-6 py-4 text-sm font-bold text-slate-700">
+                            TOTAL KESELURUHAN
+                        </td>
+
+                        <td class="px-6 py-4 text-right">
+                            <span class="text-lg font-bold text-indigo-700 tabular-nums">
+                                {{ number_format($totalWarehouseStock) }}
+                            </span>
+                            <span class="text-xs text-slate-500">
+                                {{ $item->unit }}
+                            </span>
+                        </td>
+
+                        <td colspan="2" class="px-6 py-4 text-right">
+                            <span class="text-xs text-slate-500">
+                                {{ $totalWarehouseCount }} Warehouse
+                            </span>
+                        </td>
+                    </tr>
+                </tfoot>
+            @endif
+
+        </table>
+
+    </div>
+
+</div>
+
+
     </div>
 
     <!-- Pengaturan HPP & Harga Jual + Grafik Pergerakan In/Out -->
@@ -408,7 +713,6 @@ $brandName = $item->brand ?: 'Tanpa Brand';
                                class="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50/30 text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
                     </div>
                 </div>
-
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Barang</label>
                     <input type="text" name="name" value="{{ old('name', $item->name) }}" required
@@ -418,8 +722,22 @@ $brandName = $item->brand ?: 'Tanpa Brand';
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label class="block text-xs font-semibold text-slate-600 mb-1">Kategori</label>
-                        <input type="text" name="category" value="{{ old('category', $item->category) }}" required
-                               class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <select name="category" required
+    class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+
+    @foreach($categories as $categoryOption)
+        <option value="{{ $categoryOption->code }}"
+            @selected(old('category', $item->category) === $categoryOption->code)>
+
+            {{ $categoryOption->name }}
+            @if($categoryOption->status === 'Nonaktif')
+                (Nonaktif)
+            @endif
+
+        </option>
+    @endforeach
+
+</select>
                     </div>
 
                     <div>
@@ -548,4 +866,288 @@ $brandName = $item->brand ?: 'Tanpa Brand';
             }
         });
     </script>
+
+<!-- MODAL WAREHOUSE STOCK ADJUSTMENT -->
+<div id="warehouseAdjustModal"
+    class="fixed inset-0 z-[60] hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+
+    <div class="bg-white w-full max-w-xl rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] overflow-y-auto">
+
+        <!-- HEADER -->
+        <div class="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
+
+            <div>
+                <h3 class="font-bold text-slate-900">
+                    Adjust Warehouse Stock
+                </h3>
+
+                <p class="text-xs text-slate-500 mt-1">
+                    Penyesuaian saldo fisik produk.
+                </p>
+            </div>
+
+            <button type="button"
+                onclick="closeWarehouseAdjustModal()"
+                class="w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 text-xl">
+                &times;
+            </button>
+
+        </div>
+
+        <form
+            action="{{ route('stok.warehouse-adjustment', $item) }}"
+            method="POST"
+            class="p-6 space-y-5">
+
+            @csrf
+
+            <!-- PRODUCT INFO -->
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-4">
+
+                <div class="text-[10px] uppercase tracking-wider font-bold text-slate-400">
+                    Produk
+                </div>
+
+                <div class="font-bold text-slate-900 mt-1">
+                    {{ $item->name }}
+                </div>
+
+                <div class="font-mono text-xs text-indigo-600 mt-1">
+                    {{ $item->sku_code }}
+                </div>
+
+                <div class="text-xs text-slate-500 mt-2">
+                    Total stok seluruh warehouse:
+                    <strong>{{ number_format($item->stock) }} {{ $item->unit }}</strong>
+                </div>
+
+            </div>
+
+            <!-- WAREHOUSE -->
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">
+                    Warehouse *
+                </label>
+
+                <select
+                    id="adjustWarehouse"
+                    name="warehouse_id"
+                    required
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm focus:bg-white focus:border-indigo-500 focus:outline-none">
+
+                    <option value="">-- Pilih Warehouse --</option>
+
+                    @foreach($warehouses->where('status', 'Aktif') as $warehouse)
+
+                        @php
+                            $currentWarehouseStock = $warehouseStocks
+                                ->firstWhere('warehouse_id', $warehouse->id);
+                        @endphp
+
+                        <option
+                            value="{{ $warehouse->id }}"
+                            data-stock="{{ $currentWarehouseStock?->stock ?? 0 }}"
+                            data-unit="{{ $item->unit }}"
+                            data-warehouse="{{ $warehouse->name }}">
+
+                            {{ $warehouse->warehouse_code }} —
+                            {{ $warehouse->name }}
+
+                        </option>
+
+                    @endforeach
+
+                </select>
+
+            </div>
+
+            <!-- CURRENT STOCK -->
+            <div id="adjustCurrentStock"
+                class="hidden rounded-xl border border-indigo-100 bg-indigo-50 p-4">
+
+                <p class="text-xs text-indigo-600 font-semibold">
+                    Saldo warehouse saat ini
+                </p>
+
+                <p class="text-2xl font-bold text-indigo-700 mt-1">
+                    <span id="adjustStockValue">0</span>
+                    <span id="adjustStockUnit" class="text-sm font-medium">Unit</span>
+                </p>
+
+            </div>
+
+            <!-- ADJUSTMENT TYPE -->
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-2">
+                    Jenis Penyesuaian *
+                </label>
+
+                <div class="grid grid-cols-2 gap-3">
+
+                    <label class="cursor-pointer">
+                        <input type="radio"
+                            name="adjustment_type"
+                            value="increase"
+                            checked
+                            class="peer sr-only">
+
+                        <div class="rounded-xl border border-slate-200 p-3 text-center peer-checked:border-emerald-500 peer-checked:bg-emerald-50 transition">
+                            <span class="text-emerald-600 text-lg font-bold">+</span>
+                            <p class="text-sm font-semibold text-slate-700 mt-1">
+                                Penambahan
+                            </p>
+                            <p class="text-[10px] text-slate-400">
+                                Stock Increase
+                            </p>
+                        </div>
+                    </label>
+
+                    <label class="cursor-pointer">
+                        <input type="radio"
+                            name="adjustment_type"
+                            value="decrease"
+                            class="peer sr-only">
+
+                        <div class="rounded-xl border border-slate-200 p-3 text-center peer-checked:border-rose-500 peer-checked:bg-rose-50 transition">
+                            <span class="text-rose-600 text-lg font-bold">−</span>
+                            <p class="text-sm font-semibold text-slate-700 mt-1">
+                                Pengurangan
+                            </p>
+                            <p class="text-[10px] text-slate-400">
+                                Stock Decrease
+                            </p>
+                        </div>
+                    </label>
+
+                </div>
+            </div>
+
+            <!-- QUANTITY -->
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">
+                    Jumlah Penyesuaian *
+                </label>
+
+                <input
+                    type="number"
+                    name="quantity"
+                    min="1"
+                    max="100000000"
+                    required
+                    placeholder="Masukkan jumlah unit"
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm focus:bg-white focus:border-indigo-500 focus:outline-none">
+
+            </div>
+
+            <!-- REASON -->
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">
+                    Alasan Penyesuaian *
+                </label>
+
+                <select
+                    name="reason"
+                    required
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm">
+
+                    <option value="">-- Pilih Alasan --</option>
+                    <option value="stock_opname">Hasil Stock Opname</option>
+                    <option value="barang_ditemukan">Barang Ditemukan</option>
+                    <option value="barang_rusak">Barang Rusak / Hilang</option>
+                    <option value="koreksi_sistem">Koreksi Kesalahan Sistem</option>
+                    <option value="lainnya">Lainnya</option>
+
+                </select>
+
+            </div>
+
+            <!-- NOTES -->
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">
+                    Catatan Tambahan
+                </label>
+
+                <textarea
+                    name="notes"
+                    rows="3"
+                    maxlength="1000"
+                    placeholder="Jelaskan alasan penyesuaian secara detail..."
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm focus:bg-white focus:border-indigo-500 focus:outline-none"></textarea>
+
+            </div>
+
+            <!-- WARNING -->
+            <div class="rounded-xl bg-amber-50 border border-amber-200 p-3">
+
+                <p class="text-xs text-amber-800">
+                    <strong>Perhatian:</strong>
+                    Penyesuaian akan langsung mengubah saldo warehouse dan total stok produk. Setiap perubahan akan tercatat dalam riwayat pergerakan stok.
+                </p>
+
+            </div>
+
+            <!-- ACTION -->
+            <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+
+                <button type="button"
+                    onclick="closeWarehouseAdjustModal()"
+                    class="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+                    Batal
+                </button>
+
+                <button type="submit"
+                    class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-500">
+                    Simpan Adjustment
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
+</div>
+
+<script>
+    function openWarehouseAdjustModal() {
+        const modal = document.getElementById('warehouseAdjustModal');
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function closeWarehouseAdjustModal() {
+        const modal = document.getElementById('warehouseAdjustModal');
+
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+
+    const adjustWarehouse = document.getElementById('adjustWarehouse');
+
+    adjustWarehouse?.addEventListener('change', function () {
+        const option = this.selectedOptions[0];
+        const info = document.getElementById('adjustCurrentStock');
+
+        if (!this.value) {
+            info.classList.add('hidden');
+            return;
+        }
+
+        document.getElementById('adjustStockValue').textContent =
+            Number(option.dataset.stock).toLocaleString('id-ID');
+
+        document.getElementById('adjustStockUnit').textContent =
+            option.dataset.unit;
+
+        info.classList.remove('hidden');
+    });
+
+    document.getElementById('warehouseAdjustModal')
+        ?.addEventListener('click', function (event) {
+            if (event.target === this) {
+                closeWarehouseAdjustModal();
+            }
+        });
+</script>
+
 @endsection

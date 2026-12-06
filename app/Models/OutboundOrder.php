@@ -10,6 +10,7 @@ class OutboundOrder extends Model
 {
     protected $fillable = [
         'outbound_number',
+        'warehouse_id',
         'destination_branch',
         'inventory_item_id',
         'quantity',
@@ -27,6 +28,11 @@ class OutboundOrder extends Model
             'stock_deducted' => 'boolean',
         ];
     }
+
+    public function warehouse(): BelongsTo
+{
+    return $this->belongsTo(Warehouse::class);
+}
 
     public function inventoryItem(): BelongsTo
     {

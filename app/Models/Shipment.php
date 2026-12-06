@@ -16,6 +16,10 @@ class Shipment extends Model
         'status',
         'created_by',
     ];
+    public function warehouse()
+{
+    return $this->belongsTo(Warehouse::class);
+}
 
     public function outboundOrder(): BelongsTo
     {

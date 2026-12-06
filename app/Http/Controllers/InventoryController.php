@@ -13,6 +13,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use App\Models\InventoryCategory;
+use App\Models\Warehouse;
+use App\Models\WarehouseInventory;
 
 class InventoryController extends Controller
 {
@@ -21,6 +24,11 @@ class InventoryController extends Controller
         $search = trim((string) $request->query('search', ''));
         $category = (string) $request->query('category', '');
         $status = (string) $request->query('status', '');
+        $categories = InventoryCategory::orderBy('name')->get();
+
+$activeCategories = InventoryCategory::where('status', 'Aktif')
+    ->orderBy('name')
+    ->get();
 
         $query = InventoryItem::query();
 
@@ -46,9 +54,15 @@ class InventoryController extends Controller
             $query->whereColumn('stock', '>', 'min_stock');
         }
 
-        $items = $query->latest('id')
-            ->paginate(10)
-            ->withQueryString();
+        
+$items = $query->with([
+    'warehouse',
+    'categoryMaster',
+])->latest('id')
+    ->paginate(10)
+    ->withQueryString();
+
+        
 
         $allItems = InventoryItem::select('stock', 'min_stock')->get();
 
@@ -58,11 +72,18 @@ class InventoryController extends Controller
             'habis' => $allItems->filter(fn ($i) => $i->stock <= 0)->count(),
         ];
 
+        $warehouses = \App\Models\Warehouse::where('status', 'Aktif')
+    ->orderBy('name')
+    ->get();
+
         return view('stok', compact(
             'items',
             'summary',
             'search',
             'category',
+            'categories',
+            'warehouses',
+'activeCategories',
             'status'
         ));
     }
@@ -90,6 +111,10 @@ class InventoryController extends Controller
                 'max:60',
                 'unique:inventory_items,sku_code',
             ],
+            'warehouse_id' => [
+    'required',
+    'exists:warehouses,id',
+],
             'name' => ['required', 'string', 'max:200'],
             'brand' => [
                 'required',
@@ -98,14 +123,10 @@ class InventoryController extends Controller
                 'exists:brands,name',
             ],
             'category' => [
-                'required',
-                Rule::in([
-                    'elektronik',
-                    'kemasan',
-                    'sparepart',
-                    'bahan-baku',
-                ]),
-            ],
+    'required',
+    Rule::exists('inventory_categories', 'code')
+        ->where('status', 'Aktif'),
+],
             'rack_location' => ['required', 'string', 'max:120'],
             'batch_or_note' => ['nullable', 'string', 'max:120'],
             'stock' => ['required', 'integer', 'min:0'],
@@ -118,6 +139,7 @@ class InventoryController extends Controller
                 'sku_code' => strtoupper(trim($validated['sku_code'])),
                 'name' => $validated['name'],
                 'brand' => $validated['brand'],
+                'warehouse_id' => $validated['warehouse_id'],
                 'category' => $validated['category'],
                 'rack_location' => $validated['rack_location'],
                 'batch_or_note' => $validated['batch_or_note'] ?: null,
@@ -174,16 +196,41 @@ class InventoryController extends Controller
             ],
             'name' => ['required', 'string', 'max:200'],
             'brand' => ['nullable', 'string', 'max:100'],
-            'category' => [
-                'required',
-                Rule::in(['elektronik', 'kemasan', 'sparepart', 'bahan-baku']),
-            ],
+'category' => [
+    'required',
+    'exists:inventory_categories,code',
+],
             'rack_location' => ['required', 'string', 'max:120'],
             'batch_or_note' => ['nullable', 'string', 'max:120'],
             'stock' => ['required', 'integer', 'min:0'],
             'min_stock' => ['required', 'integer', 'min:0'],
             'unit' => ['required', 'string', 'max:30'],
         ]);
+
+$currentWarehouseId = (int) $item->warehouse_id;
+
+if ($newWarehouseId !== $currentWarehouseId) {
+
+    $targetWarehouse = Warehouse::where('status', 'Aktif')
+        ->find($newWarehouseId);
+
+    if (!$targetWarehouse) {
+        return back()->withErrors([
+            'warehouse_id' => 'Warehouse tujuan tidak aktif atau tidak ditemukan.',
+        ])->withInput();
+    }
+
+    $hasTransactionHistory =
+        $item->stockMovements()->exists()
+        || $item->inboundOrders()->exists()
+        || $item->outboundOrders()->exists();
+
+    if ((int) $item->stock > 0 || $hasTransactionHistory) {
+        return back()->withErrors([
+            'warehouse_id' => 'Warehouse tidak dapat diubah melalui Edit SKU karena produk masih memiliki stok atau riwayat transaksi. Gunakan fitur Transfer Antar Warehouse.',
+        ])->withInput();
+    }
+}
 
         DB::transaction(function () use ($item, $validated, $service) {
             $locked = InventoryItem::withoutGlobalScopes()
@@ -512,9 +559,10 @@ class InventoryController extends Controller
                 'sku_code' => ['required', 'string', 'max:60'],
                 'name' => ['required', 'string', 'max:200'],
                 'category' => [
-                    'required',
-                    Rule::in(['elektronik', 'kemasan', 'sparepart', 'bahan-baku']),
-                ],
+    'required',
+    Rule::exists('inventory_categories', 'code')
+        ->where('status', 'Aktif'),
+],
                 'rack_location' => ['required', 'string', 'max:120'],
                 'batch_or_note' => ['nullable', 'string', 'max:120'],
                 'stock' => ['required', 'integer', 'min:0'],
@@ -638,6 +686,20 @@ class InventoryController extends Controller
             'usedInAssemblies.parentItem',
         ]);
 
+        // Ambil warehouse yang aktif dan warehouse produk saat ini
+$warehouses = Warehouse::query()
+    ->where(function ($query) use ($item) {
+        $query->where('status', 'Aktif');
+
+        if ($item->warehouse_id) {
+            $query->orWhere('id', $item->warehouse_id);
+        }
+    })
+    ->orderBy('name')
+    ->get();
+
+$item->load('warehouse');
+
         $inbounds = $item->inboundOrders()
             ->with('creator')
             ->latest('created_at')
@@ -757,17 +819,26 @@ class InventoryController extends Controller
                 })
                 ->min();
         }
+        $categories = InventoryCategory::orderBy('name')->get();
+
+        $warehouseStocks = $item->warehouseStocks()
+            ->with('warehouse')
+            ->orderBy('warehouse_id')
+            ->get();
 
         return view('stok-detail', compact(
-            'item',
-            'movements',
-            'chartLabels',
-            'chartInData',
-            'chartOutData',
-            'availableComponents',
-            'assemblyTotalHpp',
-            'maxBuildable'
-        ));
+    'item',
+    'movements',
+    'chartLabels',
+    'chartInData',
+    'chartOutData',
+    'availableComponents',
+    'assemblyTotalHpp',
+    'maxBuildable',
+    'warehouses',
+    'categories',
+    'warehouseStocks'
+));
     }
 
     public function updatePricing(Request $request, InventoryItem $item)
@@ -899,4 +970,187 @@ class InventoryController extends Controller
             "Assembly {$transaction->transaction_number} berhasil. Stok komponen dan produk jadi telah diperbarui."
         );
     }
+    
+/**
+ * Adjust stok produk pada warehouse tertentu.
+ *
+ * Total inventory_items.stock selalu dihitung dari
+ * seluruh saldo warehouse_inventory.
+ */
+public function adjustWarehouseStock(Request $request, InventoryItem $item)
+{
+    $validated = $request->validate([
+        'warehouse_id' => [
+            'required',
+            'integer',
+            'exists:warehouses,id',
+        ],
+        'adjustment_type' => [
+            'required',
+            Rule::in(['increase', 'decrease']),
+        ],
+        'quantity' => [
+            'required',
+            'integer',
+            'min:1',
+            'max:100000000',
+        ],
+        'reason' => [
+            'required',
+            Rule::in([
+                'stock_opname',
+                'barang_ditemukan',
+                'barang_rusak',
+                'koreksi_sistem',
+                'lainnya',
+            ]),
+        ],
+        'notes' => [
+            'nullable',
+            'string',
+            'max:1000',
+        ],
+    ]);
+
+    $referenceNumber = 'ADJ-' . now()->format('YmdHis')
+        . '-' . strtoupper(\Illuminate\Support\Str::random(5));
+
+    try {
+        DB::transaction(function () use (
+            $validated,
+            $item,
+            $referenceNumber
+        ) {
+            // Lock SKU agar adjustment bersamaan tidak bentrok.
+            $lockedItem = InventoryItem::withoutGlobalScopes()
+                ->lockForUpdate()
+                ->findOrFail($item->id);
+
+            // Pastikan warehouse aktif.
+            $warehouse = Warehouse::where('status', 'Aktif')
+                ->lockForUpdate()
+                ->findOrFail($validated['warehouse_id']);
+
+            // Ambil seluruh saldo warehouse SKU ini.
+            $warehouseRows = WarehouseInventory::where(
+                'inventory_item_id',
+                $lockedItem->id
+            )
+                ->orderBy('warehouse_id')
+                ->lockForUpdate()
+                ->get();
+
+            $currentTotal = (int) $warehouseRows->sum('stock');
+            $masterTotal = (int) $lockedItem->stock;
+
+            // Jangan mengubah saldo jika data belum sinkron.
+            if ($currentTotal !== $masterTotal) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'warehouse_id' =>
+                        "Saldo belum sinkron. Total master SKU: {$masterTotal}, " .
+                        "total seluruh warehouse: {$currentTotal}. " .
+                        "Sinkronkan transaksi warehouse terlebih dahulu.",
+                ]);
+            }
+
+            // Ambil saldo warehouse yang dipilih.
+            $warehouseStock = $warehouseRows->firstWhere(
+                'warehouse_id',
+                (int) $warehouse->id
+            );
+
+            if (!$warehouseStock) {
+                $warehouseStock = WarehouseInventory::create([
+                    'inventory_item_id' => $lockedItem->id,
+                    'warehouse_id' => $warehouse->id,
+                    'stock' => 0,
+                    'min_stock' => $lockedItem->min_stock,
+                    'rack_location' => $lockedItem->rack_location,
+                ]);
+
+                $warehouseStock = WarehouseInventory::whereKey(
+                    $warehouseStock->id
+                )->lockForUpdate()->firstOrFail();
+            }
+
+            $before = (int) $warehouseStock->stock;
+            $quantity = (int) $validated['quantity'];
+
+            if ($validated['adjustment_type'] === 'increase') {
+                $after = $before + $quantity;
+                $direction = 'IN';
+            } else {
+                if ($before < $quantity) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'quantity' =>
+                            "Stok {$warehouse->name} hanya {$before} " .
+                            "{$lockedItem->unit}. Pengurangan melebihi stok tersedia.",
+                    ]);
+                }
+
+                $after = $before - $quantity;
+                $direction = 'OUT';
+            }
+
+            // Update saldo warehouse.
+            $warehouseStock->update([
+                'stock' => $after,
+            ]);
+
+            // Hitung ulang total stok seluruh warehouse.
+            $totalAfter = (int) WarehouseInventory::where(
+                'inventory_item_id',
+                $lockedItem->id
+            )->sum('stock');
+
+            // Sinkronkan saldo master SKU.
+            $lockedItem->update([
+                'stock' => $totalAfter,
+            ]);
+
+            // Catat stock movement.
+            StockMovement::create([
+                'inventory_item_id' => $lockedItem->id,
+                'warehouse_id' => $warehouse->id,
+                'movement_type' => 'warehouse_adjustment',
+                'direction' => $direction,
+                'quantity' => $quantity,
+                'balance_before' => $before,
+                'balance_after' => $after,
+                'reference_type' => 'WarehouseAdjustment',
+                'reference_id' => $warehouseStock->id,
+                'reference_number' => $referenceNumber,
+                'brand_snapshot' => $lockedItem->brand,
+                'notes' => 'Alasan: ' . $validated['reason'] .
+                    (!empty($validated['notes'])
+                        ? ' | ' . $validated['notes']
+                        : ''),
+                'created_by' => auth()->id(),
+            ]);
+
+            ActivityLog::record(
+                title: 'Warehouse Stock Adjustment',
+                description:
+                    "{$lockedItem->sku_code} | {$warehouse->name} | " .
+                    ($direction === 'IN' ? '+' : '-') .
+                    "{$quantity} {$lockedItem->unit} | " .
+                    "Saldo warehouse: {$before} → {$after} | " .
+                    "Total SKU: {$totalAfter}",
+                type: $direction === 'IN' ? 'success' : 'warning'
+            );
+        }, 3);
+
+    } catch (\Illuminate\Validation\ValidationException $e) {
+        throw $e;
+    }
+
+    return redirect()
+        ->route('stok.show', $item)
+        ->with(
+            'success',
+            "Penyesuaian stok {$item->sku_code} berhasil disimpan. " .
+            "Referensi: {$referenceNumber}"
+        );
+}
+
 }

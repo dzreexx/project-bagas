@@ -127,15 +127,63 @@
                         <input type="text" name="destination_branch" required placeholder="Cabang Bandung Timur" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm">
                     </div>
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Pilih Barang / SKU</label>
-                    <select name="inventory_item_id" required class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
-                        <option value="">-- Pilih SKU --</option>
-                        @foreach ($items as $sku)
-                            <option value="{{ $sku->id }}">{{ $sku->sku_code }} — {{ $sku->name }} (Stok: {{ $sku->stock }} {{ $sku->unit }})</option>
-                        @endforeach
-                    </select>
-                </div>
+
+<!-- PILIH WAREHOUSE -->
+<div>
+    <label class="block text-xs font-semibold text-slate-700 mb-1">
+        Warehouse Asal *
+    </label>
+
+    <select
+        id="outboundWarehouseSelect"
+        name="warehouse_id"
+        required
+        class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm">
+
+        <option value="">-- Pilih Warehouse --</option>
+
+        @foreach ($warehouses as $warehouse)
+            <option value="{{ $warehouse->id }}">
+                {{ $warehouse->warehouse_code }} — {{ $warehouse->name }}
+            </option>
+        @endforeach
+
+    </select>
+</div>
+
+<!-- PILIH SKU -->
+<div>
+    <label class="block text-xs font-semibold text-slate-700 mb-1">
+        Pilih Barang / SKU *
+    </label>
+
+    <select
+        id="outboundSkuSelect"
+        name="inventory_item_id"
+        required
+        disabled
+        class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm">
+
+        <option value="">-- Pilih Warehouse Terlebih Dahulu --</option>
+
+        @foreach ($items as $sku)
+            <option
+                value="{{ $sku->id }}"
+                data-warehouse-id="{{ $sku->warehouse_id }}">
+
+                {{ $sku->sku_code }} — {{ $sku->name }}
+                (Stok: {{ $sku->stock }} {{ $sku->unit }})
+
+            </option>
+        @endforeach
+
+    </select>
+
+    <p class="text-[11px] text-slate-400 mt-1">
+        SKU hanya ditampilkan dari warehouse yang dipilih.
+    </p>
+</div>
+
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Jumlah</label>
@@ -163,8 +211,46 @@
     </div>
 
     <script>
-        const outModal = document.getElementById('outboundModal');
-        document.getElementById('openOutboundModalBtn')?.addEventListener('click', () => { outModal.classList.remove('hidden'); outModal.classList.add('flex'); });
-        ['closeOutboundModalBtn', 'cancelOutboundModalBtn'].forEach(id => document.getElementById(id)?.addEventListener('click', () => { outModal.classList.add('hidden'); outModal.classList.remove('flex'); }));
+        
+const outModal = document.getElementById('outboundModal');
+
+document.getElementById('openOutboundModalBtn')
+    ?.addEventListener('click', () => {
+        outModal.classList.remove('hidden');
+        outModal.classList.add('flex');
+    });
+
+['closeOutboundModalBtn', 'cancelOutboundModalBtn'].forEach(id => {
+    document.getElementById(id)?.addEventListener('click', () => {
+        outModal.classList.add('hidden');
+        outModal.classList.remove('flex');
+    });
+});
+
+// FILTER SKU BERDASARKAN WAREHOUSE
+const outboundWarehouse = document.getElementById('outboundWarehouseSelect');
+const outboundSku = document.getElementById('outboundSkuSelect');
+
+function filterOutboundSku() {
+    const warehouseId = outboundWarehouse.value;
+
+    outboundSku.value = '';
+    outboundSku.disabled = !warehouseId;
+
+    outboundSku.querySelectorAll('option[data-warehouse-id]')
+        .forEach(option => {
+            const matches = option.dataset.warehouseId === warehouseId;
+
+            option.hidden = !matches;
+            option.disabled = !matches;
+        });
+
+    outboundSku.options[0].text = warehouseId
+        ? '-- Pilih SKU --'
+        : '-- Pilih Warehouse Terlebih Dahulu --';
+}
+
+outboundWarehouse?.addEventListener('change', filterOutboundSku);
+
     </script>
 @endsection

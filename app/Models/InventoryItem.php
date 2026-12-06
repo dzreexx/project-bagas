@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str; 
 
 class InventoryItem extends Model
 {
@@ -16,7 +18,9 @@ class InventoryItem extends Model
         'sku_code',
         'name',
         'brand',
+        'warehouse_id',
         'category',
+        'warehouse_id',
         'rack_location',
         'batch_or_note',
         'stock',
@@ -41,6 +45,10 @@ class InventoryItem extends Model
             }
         });
     }
+    public function warehouse()
+{
+    return $this->belongsTo(Warehouse::class);
+}
 
     public function inboundOrders(): HasMany
 {
@@ -85,4 +93,48 @@ public function returnTransactions(): HasMany
 {
     return $this->hasMany(ReturnTransaction::class, 'inventory_item_id');
 }
+
+/**
+ * Status stok otomatis berdasarkan jumlah stok dan minimum stok.
+ *
+ * Habis   : stok <= 0
+ * Menipis : stok > 0 dan stok <= minimum stok
+ * Aman    : stok > minimum stok
+ */
+public function getStockStatusAttribute(): string
+{
+    $stock = (int) $this->stock;
+    $minStock = (int) $this->min_stock;
+
+    if ($stock <= 0) {
+        return 'habis';
+    }
+
+    if ($stock <= $minStock) {
+        return 'menipis';
+    }
+
+    return 'aman';
+}
+
+public function categoryMaster(): BelongsTo
+{
+    return $this->belongsTo(
+        InventoryCategory::class,
+        'category',
+        'code'
+    );
+}
+
+public function getCategoryLabelAttribute(): string
+{
+    return $this->categoryMaster?->name
+        ?? Str::headline(str_replace('-', ' ', (string) $this->category));
+}
+
+public function warehouseStocks(): HasMany
+{
+    return $this->hasMany(WarehouseInventory::class);
+}
+
 }

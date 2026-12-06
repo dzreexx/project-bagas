@@ -397,11 +397,77 @@
                     'bg-indigo-500/15 text-indigo-300' => !request()->routeIs('brands*'),
                 ])>{{ count($availableBrands) }}</span>
             </a>
+            <a href="{{ route('warehouses.index') }}"
+               @class([
+                   'group relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',
+                   'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('warehouses.*'),
+                   'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('warehouses.*'),
+               ])>
+
+                <span @class([
+                    'w-1 rounded-full bg-indigo-200 transition-all duration-300',
+                    'h-5 opacity-100' => request()->routeIs('warehouses.*'),
+                    'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50' => !request()->routeIs('warehouses.*'),
+                ])></span>
+
+                <!-- Warehouse Icon -->
+                <svg class="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="2"
+                     viewBox="0 0 24 24">
+
+                    <path stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 10h.01M15 10h.01M9 13h.01M15 13h.01"/>
+                </svg>
+
+                <span class="transition-transform duration-200 group-hover:translate-x-0.5">
+                    Warehouse
+                </span>
+
+            </a>
         </div>
 
         <!-- Kategori IT ACCESS -->
         <div class="pt-4 mt-4 border-t border-slate-800">
             <p class="px-3 text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">IT Access</p>
+
+            <!-- ADMIN SETTINGS -->
+            @if(auth()->user()?->role === 'IT Administrator')
+                <a href="{{ route('admin-settings.index') }}"
+                   @class([
+                       'group relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out mt-1',
+                       'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25' => request()->routeIs('admin-settings.*'),
+                       'text-slate-400 hover:text-white hover:bg-slate-800/70' => !request()->routeIs('admin-settings.*'),
+                   ])>
+
+                    <span @class([
+                        'w-1 rounded-full bg-indigo-200 transition-all duration-300',
+                        'h-5 opacity-100' => request()->routeIs('admin-settings.*'),
+                        'h-0 opacity-0 group-hover:h-3 group-hover:opacity-50' => !request()->routeIs('admin-settings.*'),
+                    ])></span>
+
+                    <svg class="w-5 h-5 shrink-0"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2"
+                         viewBox="0 0 24 24">
+
+                        <path stroke-linecap="round"
+                              stroke-linejoin="round"
+                              d="M12 8a4 4 0 100 8 4 4 0 000-8z"/>
+                        <path stroke-linecap="round"
+                              stroke-linejoin="round"
+                              d="M19.4 15a1.7 1.7 0 00.34 1.88l.06.06-1.7 1.7-.06-.06a1.7 1.7 0 00-1.88-.34 1.7 1.7 0 00-1.03 1.56V20h-2.4v-.2a1.7 1.7 0 00-1.03-1.56 1.7 1.7 0 00-1.88.34l-.06.06-1.7-1.7.06-.06A1.7 1.7 0 008.46 15a1.7 1.7 0 00-1.56-1.03H6v-2.4h.9a1.7 1.7 0 001.56-1.03 1.7 1.7 0 00-.34-1.88l-.06-.06 1.7-1.7.06.06a1.7 1.7 0 001.88.34A1.7 1.7 0 0012.73 5.7V5h2.4v.7a1.7 1.7 0 001.03 1.56 1.7 1.7 0 001.88-.34l.06-.06 1.7 1.7-.06.06A1.7 1.7 0 0019.4 10.5c.27.63.9 1.03 1.56 1.03h.04v2.4h-.04A1.7 1.7 0 0019.4 15z"/>
+                    </svg>
+
+                    <span class="transition-transform duration-200 group-hover:translate-x-0.5">
+                        Admin Settings
+                    </span>
+                </a>
+            @endif
+
             <a href="{{ route('user-administration') }}"
                @class([
                    'group relative flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out',

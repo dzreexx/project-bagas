@@ -9,6 +9,7 @@ class InboundOrder extends Model
 {
     protected $fillable = [
         'inbound_number',
+        'warehouse_id',
         'supplier_name',
         'inventory_item_id',
         'quantity',
@@ -26,6 +27,10 @@ class InboundOrder extends Model
             'stock_applied' => 'boolean',
         ];
     }
+    public function warehouse(): BelongsTo
+{
+    return $this->belongsTo(Warehouse::class);
+}
 
     public function inventoryItem(): BelongsTo
     {

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class StockMovement extends Model
 {
     protected $fillable = [
+        'warehouse_id',
         'inventory_item_id',
         'movement_type',
         'direction',
@@ -43,4 +44,8 @@ class StockMovement extends Model
     {
         return $this->belongsTo(User::class, 'created_by');
     }
+    public function warehouse(): BelongsTo
+{
+    return $this->belongsTo(Warehouse::class);
+}
 }

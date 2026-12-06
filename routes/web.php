@@ -12,6 +12,8 @@ use App\Http\Controllers\AssemblyController;
 use App\Http\Controllers\ScrapController;
 use App\Http\Controllers\ReturnController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\WarehouseController;
+use App\Http\Controllers\AdminSettingsController;
 
 
 // Route Publik (Login & Lupa Kata Sandi)
@@ -70,6 +72,28 @@ Route::post('/stok/{item}/assemblies/build', [InventoryController::class, 'build
 
 Route::put('/stok/{item}', [InventoryController::class, 'update'])->name('stok.update');
 Route::delete('/stok/{item}', [InventoryController::class, 'destroy'])->name('stok.destroy');
+
+// WAREHOUSE STOCK ADJUSTMENT
+Route::post(
+    '/stok/{item}/warehouse-adjustment',
+    [InventoryController::class, 'adjustWarehouseStock']
+)->name('stok.warehouse-adjustment');
+
+// WAREHOUSE MANAGEMENT
+Route::get('/warehouses', [WarehouseController::class, 'index'])
+    ->name('warehouses.index');
+
+Route::post('/warehouses', [WarehouseController::class, 'store'])
+    ->name('warehouses.store');
+
+Route::get('/warehouses/{warehouse}', [WarehouseController::class, 'show'])
+    ->name('warehouses.show');
+
+Route::put('/warehouses/{warehouse}', [WarehouseController::class, 'update'])
+    ->name('warehouses.update');
+
+Route::delete('/warehouses/{warehouse}', [WarehouseController::class, 'destroy'])
+    ->name('warehouses.destroy');
 
     // Barang Masuk (Inbound)
 Route::get('/barang-masuk', [WarehouseFlowController::class, 'inboundIndex'])->name('barang-masuk');
@@ -132,6 +156,19 @@ Route::patch('/scrap/{scrap}/approve', [ScrapController::class, 'approve'])
 
 Route::patch('/scrap/{scrap}/reject', [ScrapController::class, 'reject'])
     ->name('scrap.reject');
+
+    // ADMIN SETTINGS
+Route::get('/admin-settings', [AdminSettingsController::class, 'index'])
+    ->name('admin-settings.index');
+
+Route::post('/admin-settings/categories', [AdminSettingsController::class, 'store'])
+    ->name('admin-settings.categories.store');
+
+Route::put('/admin-settings/categories/{category}', [AdminSettingsController::class, 'update'])
+    ->name('admin-settings.categories.update');
+
+Route::delete('/admin-settings/categories/{category}', [AdminSettingsController::class, 'destroy'])
+    ->name('admin-settings.categories.destroy');
 
 // RETURN MANAGEMENT
 Route::get('/returns', [ReturnController::class, 'index'])

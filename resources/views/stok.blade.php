@@ -128,10 +128,16 @@
             <div>
                 <select name="category" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 focus:bg-white focus:border-indigo-500 focus:outline-none">
                     <option value="">Semua Kategori</option>
-                    <option value="elektronik" @selected($category === 'elektronik')>Komponen Elektronik</option>
-                    <option value="kemasan" @selected($category === 'kemasan')>Kemasan &amp; Karton</option>
-                    <option value="sparepart" @selected($category === 'sparepart')>Sparepart Mesin</option>
-                    <option value="bahan-baku" @selected($category === 'bahan-baku')>Bahan Baku</option>
+
+@foreach($categories as $categoryOption)
+    <option value="{{ $categoryOption->code }}"
+        @selected($category === $categoryOption->code)>
+        {{ $categoryOption->name }}
+        @if($categoryOption->status === 'Nonaktif')
+            (Nonaktif)
+        @endif
+    </option>
+@endforeach
                 </select>
             </div>
 
@@ -280,12 +286,22 @@
                         <div class="flex items-center justify-between mb-1">
                             <label for="categoryInput" class="block text-xs font-semibold text-slate-700">Kategori</label>
                         </div>
-                        <select id="categoryInput" name="category" required class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:bg-white focus:border-indigo-500 focus:outline-none">
-                            <option value="elektronik">Komponen Elektronik</option>
-                            <option value="kemasan">Kemasan &amp; Karton</option>
-                            <option value="sparepart">Sparepart Mesin</option>
-                            <option value="bahan-baku">Bahan Baku</option>
-                        </select>
+                        <select id="categoryInput"
+    name="category"
+    required
+    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:bg-white focus:border-indigo-500 focus:outline-none">
+
+    @forelse($activeCategories as $categoryOption)
+        <option value="{{ $categoryOption->code }}">
+            {{ $categoryOption->name }}
+        </option>
+    @empty
+        <option value="" disabled selected>
+            Belum ada kategori aktif
+        </option>
+    @endforelse
+
+</select>
                     </div>
 
                     <div>
@@ -297,6 +313,35 @@
                     </div>
                 </div>
 <!-- Pilihan Brand (Terhubung ke Tabel Database `brands`) & Nama Barang -->
+
+<!-- PILIH WAREHOUSE -->
+<div class="sm:col-span-5">
+    <label for="warehouseInput"
+        class="block text-xs font-semibold text-slate-700 mb-1">
+        Warehouse Penyimpanan *
+    </label>
+
+    <select
+        id="warehouseInput"
+        name="warehouse_id"
+        required
+        class="w-full rounded-xl border border-indigo-200 bg-indigo-50/40 px-3 py-2 text-sm font-semibold text-slate-800 focus:bg-white focus:border-indigo-500 focus:outline-none">
+
+        <option value="">-- Pilih Warehouse --</option>
+
+        @foreach($warehouses as $warehouse)
+            <option value="{{ $warehouse->id }}">
+                {{ $warehouse->warehouse_code }} - {{ $warehouse->name }}
+            </option>
+        @endforeach
+
+    </select>
+
+    <p class="text-[11px] text-slate-400 mt-1">
+        Tentukan lokasi penyimpanan SKU ini.
+    </p>
+</div>
+
 <div class="grid grid-cols-1 sm:grid-cols-12 gap-4">
     <div class="sm:col-span-5">
         <div class="flex items-center justify-between mb-1">
@@ -454,12 +499,9 @@
             const regenSkuBtn = document.getElementById('regenSkuBtn');
             const regenBatchBtn = document.getElementById('regenBatchBtn');
 
-            const categoryPrefixMap = {
-                'elektronik': 'ELK',
-                'kemasan': 'KMS',
-                'sparepart': 'SPR',
-                'bahan-baku': 'BBK',
-            };
+            const categoryPrefixMap = @json(
+    $activeCategories->pluck('sku_prefix', 'code')
+);
 
             function generateSkuCode(category) {
                 const prefix = categoryPrefixMap[category] || 'SKU';
@@ -491,7 +533,7 @@
                 document.getElementById('stockInput').value = 0;
                 document.getElementById('minStockInput').value = 10;
                 document.getElementById('unitInput').value = 'Unit';
-                categoryInput.value = 'elektronik';
+                categoryInput.value = categoryInput.options[0]?.value || '';
                 skuCodeInput.value = generateSkuCode(categoryInput.value);
                 batchInput.value = generateBatchCode();
                 showModal(skuModal);

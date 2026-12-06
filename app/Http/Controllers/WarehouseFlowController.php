@@ -7,12 +7,14 @@ use App\Models\Fleet;
 use App\Models\InboundOrder;
 use App\Models\InventoryItem;
 use App\Models\OutboundOrder;
+use App\Models\Warehouse;
 use App\Models\Shipment;
 use App\Services\InventoryTransactionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use RuntimeException;
+use Illuminate\Validation\ValidationException;
 
 class WarehouseFlowController extends Controller
 {
@@ -23,6 +25,10 @@ class WarehouseFlowController extends Controller
     public function inboundIndex()
     {
         $items = InventoryItem::orderBy('name')->get();
+
+        $warehouses = Warehouse::where('status', 'Aktif')
+    ->orderBy('name')
+    ->get();
 
         $inbounds = InboundOrder::with([
             'inventoryItem',
@@ -50,7 +56,8 @@ class WarehouseFlowController extends Controller
         return view('barang-masuk', compact(
             'items',
             'inbounds',
-            'summary'
+            'summary',
+            'warehouses'
         ));
     }
 
@@ -70,6 +77,11 @@ class WarehouseFlowController extends Controller
                 'string',
                 'max:150'
             ],
+            'warehouse_id' => [
+    'required',
+    Rule::exists('warehouses', 'id')
+        ->where('status', 'Aktif'),
+],
             'inventory_item_id' => [
                 'required',
                 'exists:inventory_items,id'
@@ -94,6 +106,11 @@ class WarehouseFlowController extends Controller
 
             $item = InventoryItem::lockForUpdate()
                 ->findOrFail($validated['inventory_item_id']);
+            if ((int) $item->warehouse_id !== (int) $validated['warehouse_id']) {
+    throw ValidationException::withMessages([
+        'inventory_item_id' => 'SKU yang dipilih bukan milik warehouse yang dipilih.',
+    ]);
+}
 
             $markDone = $validated['status'] === 'selesai';
 
@@ -102,6 +119,7 @@ class WarehouseFlowController extends Controller
                     trim($validated['inbound_number'])
                 ),
                 'supplier_name' => $validated['supplier_name'],
+                'warehouse_id' => (int) $validated['warehouse_id'],
                 'inventory_item_id' => $item->id,
                 'quantity' => $validated['quantity'],
                 'unit' => $item->unit,
@@ -256,6 +274,9 @@ class WarehouseFlowController extends Controller
 
     public function outboundIndex()
     {
+        $warehouses = Warehouse::where('status', 'Aktif')
+    ->orderBy('name')
+    ->get();
         $items = InventoryItem::orderBy('name')->get();
 
         $outbounds = OutboundOrder::with([
@@ -284,7 +305,8 @@ class WarehouseFlowController extends Controller
         return view('barang-keluar', compact(
             'items',
             'outbounds',
-            'summary'
+            'summary',
+            'warehouses'
         ));
     }
 
@@ -304,6 +326,11 @@ class WarehouseFlowController extends Controller
                 'string',
                 'max:150'
             ],
+            'warehouse_id' => [
+    'required',
+    Rule::exists('warehouses', 'id')
+        ->where('status', 'Aktif'),
+],
             'inventory_item_id' => [
                 'required',
                 'exists:inventory_items,id'
@@ -337,6 +364,11 @@ class WarehouseFlowController extends Controller
                     ->findOrFail(
                         $validated['inventory_item_id']
                     );
+                if ((int) $item->warehouse_id !== (int) $validated['warehouse_id']) {
+    throw ValidationException::withMessages([
+        'inventory_item_id' => 'SKU yang dipilih tidak tersedia di warehouse tersebut.',
+    ]);
+}
 
                 $shouldDeduct = in_array(
                     $validated['status'],
@@ -358,6 +390,7 @@ class WarehouseFlowController extends Controller
                         trim($validated['outbound_number'])
                     ),
                     'destination_branch' => $validated['destination_branch'],
+                    'warehouse_id' => (int) $validated['warehouse_id'],
                     'inventory_item_id' => $item->id,
                     'quantity' => $validated['quantity'],
                     'unit' => $item->unit,
